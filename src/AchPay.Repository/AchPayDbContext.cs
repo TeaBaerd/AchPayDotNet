@@ -1,0 +1,33 @@
+using AchPay.Repository.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AchPay.Repository;
+
+internal sealed class AchPayDbContext : DbContext
+{
+    public AchPayDbContext(DbContextOptions<AchPayDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<AchDistributedLockEntity> DistributedLocks => Set<AchDistributedLockEntity>();
+
+    public DbSet<AchOutboxEventEntity> OutboxEvents => Set<AchOutboxEventEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        modelBuilder.HasDefaultSchema(PersistenceConstants.Schema);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AchPayDbContext).Assembly);
+
+        modelBuilder.HasSequence<long>(PersistenceConstants.TraceNumberSequenceName, PersistenceConstants.Schema)
+            .StartsAt(1)
+            .IncrementsBy(1)
+            .HasMin(1)
+            .HasMax(PersistenceConstants.MaxTraceSequenceValue)
+            .IsCyclic(false);
+
+        base.OnModelCreating(modelBuilder);
+    }
+}
