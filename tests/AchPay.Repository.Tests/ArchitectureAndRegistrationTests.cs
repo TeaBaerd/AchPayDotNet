@@ -1,20 +1,112 @@
 using System.Reflection;
 using AchPay.Abstractions.Cryptography;
+using AchPay.Abstractions.Pagination;
+using AchPay.Abstractions.Persistence;
 using AchPay.Logic.DependencyInjection;
 using AchPay.Repository.DependencyInjection;
+using AchPay.Repository.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AchPay.Repository.Tests;
 
 public sealed class ArchitectureAndRegistrationTests
 {
+    private static readonly string[] RequiredAuditColumns =
+    [
+        "CreatedAt",
+        "CreatedBy",
+        "UpdatedAt",
+        "UpdatedBy",
+        "RemovedAt",
+        "RemovedBy"
+    ];
+
     [Fact]
-    public void AddAchPayRepository_RegistersWithoutThrowing()
+    public void AddAchPayRepository_RegistersPersistenceServices()
     {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;"
+            })
+            .Build();
+
         ServiceCollection services = new();
-        IServiceCollection returned = services.AddAchPayRepository();
+        services.AddLogging();
+        IServiceCollection returned = services.AddAchPayRepository(configuration);
 
         Assert.Same(services, returned);
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<AchPayDbContext>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKeysetCursorCodec>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ITraceSequenceAllocator>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAdvisoryLockProvider>());
+    }
+
+    [Fact]
+    public void RepositoryTypes_RemainEncapsulated()
+    {
+        Assert.False(typeof(AchPayDbContext).IsPublic);
+
+        Type[] entityTypes = typeof(AchPayDbContext).Assembly
+            .GetTypes()
+            .Where(static t => typeof(AuditableEntity).IsAssignableFrom(t) && !t.IsAbstract)
+            .ToArray();
+
+        Assert.NotEmpty(entityTypes);
+        Assert.All(entityTypes, static type => Assert.False(type.IsPublic));
+    }
+
+    [Fact]
+    public void DbContextModel_FollowsSchemaAuditSoftDeleteAndMigrationConventions()
+    {
+        DbContextOptions<AchPayDbContext> options = new DbContextOptionsBuilder<AchPayDbContext>()
+            .UseSqlServer("Server=localhost;Database=AchPayModelCheck;Integrated Security=true;TrustServerCertificate=true;")
+            .Options;
+
+        using AchPayDbContext dbContext = new(options);
+
+        Assert.False(dbContext.Database.HasPendingModelChanges());
+
+        IEntityType[] entityTypes = dbContext.Model.GetEntityTypes().ToArray();
+        Assert.NotEmpty(entityTypes);
+
+        foreach (IEntityType entityType in entityTypes)
+        {
+            Assert.Equal("dbo", entityType.GetSchema());
+            Assert.NotNull(entityType.GetDeclaredQueryFilters().FirstOrDefault());
+
+            foreach (string columnName in RequiredAuditColumns)
+            {
+                IProperty? property = entityType.FindProperty(columnName);
+                Assert.NotNull(property);
+
+                if (columnName.EndsWith("At", StringComparison.Ordinal))
+                {
+                    Assert.Equal("datetimeoffset(7)", property.GetColumnType());
+                }
+                else
+                {
+                    Assert.Equal("nvarchar(50)", property.GetColumnType());
+                }
+            }
+
+            IProperty? rowVersion = entityType.FindProperty("RowVersion");
+            Assert.NotNull(rowVersion);
+            Assert.True(rowVersion.IsConcurrencyToken);
+        }
+
+        ISequence? traceSequence = dbContext.Model.FindSequence(PersistenceConstants.TraceNumberSequenceName, PersistenceConstants.Schema);
+        Assert.NotNull(traceSequence);
+        Assert.Equal(1L, traceSequence.MinValue);
+        Assert.Equal(PersistenceConstants.MaxTraceSequenceValue, traceSequence.MaxValue);
+        Assert.False(traceSequence.IsCyclic);
     }
 
     [Fact]
