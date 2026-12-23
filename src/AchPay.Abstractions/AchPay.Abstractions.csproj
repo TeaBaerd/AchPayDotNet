@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AchPay.Abstractions</RootNamespace>
+    <AssemblyName>AchPay.Abstractions</AssemblyName>
+  </PropertyGroup>
+</Project>
