@@ -34,16 +34,16 @@ a pull request.
 - Verify `README.md` reflects any new endpoints, config/env vars, or layout changes.
 
 ### 4. Commit and Push
-- Confirm uncommitted changes with the user before committing unless already
-  requested.
+- Commit any remaining feature-branch changes incrementally at logical milestones per `AGENTS.md`.
 - Push with `git push -u origin <current-branch>` (never force-push unless
   explicitly requested).
 
 ### 5. Open or Update Pull Request
 - Check for an existing PR targeting `<default-branch>` using the configured
   Git hosting MCP tool.
-- If none exists, open one with title `[ADO #<ticket-id>] <summary>` and a body
-  covering changes by project, ADO ticket link, schema/config notes, and
+- If none exists, open one with a title of **75 characters or fewer**
+  (including any `[ADO #<ticket-id>]` prefix, verified before creation) and a
+  body covering changes by project, ADO ticket link, schema/config notes, and
   `dotnet test` results.
 
 ### 6. Optional ADO Update
