@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>AchPay.Api</RootNamespace>
+    <AssemblyName>AchPay.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AchPay.Abstractions\AchPay.Abstractions.csproj" />
+    <ProjectReference Include="..\AchPay.Logic\AchPay.Logic.csproj" />
+    <ProjectReference Include="..\AchPay.Repository\AchPay.Repository.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+  </ItemGroup>
+</Project>
