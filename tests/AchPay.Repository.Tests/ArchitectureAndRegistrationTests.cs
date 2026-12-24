@@ -1,7 +1,9 @@
 using System.Reflection;
+using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Cryptography;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Persistence;
+using AchPay.Abstractions.Templates;
 using AchPay.Logic.DependencyInjection;
 using AchPay.Repository.DependencyInjection;
 using AchPay.Repository.Entities;
@@ -47,6 +49,9 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKeysetCursorCodec>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ITraceSequenceAllocator>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAdvisoryLockProvider>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAccountTokenRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileHeaderTemplateRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchBatchHeaderTemplateRepository>());
     }
 
     [Fact]
