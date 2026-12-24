@@ -1,4 +1,6 @@
 using AchPay.Abstractions.Exceptions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AchPay.Api.Tests;
 
@@ -14,5 +16,40 @@ public sealed class StartupValidationTests
         });
 
         Assert.Throws<AeadEncryptionException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void ProductionWithAutoMigrationsEnabled_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory baseFactory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Authentication:JwtBearer:Authority"] = "https://login.example.com",
+            ["Persistence:ConnectionString"] = "Server=prod-sql;Database=AchPay;Encrypt=true;",
+            ["Persistence:ApplyMigrationsOnStartup"] = "true"
+        });
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void ProductionWithMissingConnectionString_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory baseFactory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Authentication:JwtBearer:Authority"] = "https://login.example.com",
+            ["Persistence:ConnectionString"] = "",
+            ["ConnectionStrings:AchPay"] = "",
+            ["Persistence:ApplyMigrationsOnStartup"] = "false"
+        });
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
     }
 }

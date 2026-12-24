@@ -39,7 +39,7 @@ builder.Services.AddExceptionHandler<AchPayExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddAchPayLogic(builder.Configuration);
-builder.Services.AddAchPayRepository();
+builder.Services.AddAchPayRepository(builder.Configuration);
 
 builder.Services.AddScoped<ICurrentClientAccessor, HttpContextCurrentClientAccessor>();
 builder.Services.AddSingleton<IAuthorizationHandler, ValidClientIdAuthorizationHandler>();
@@ -153,7 +153,8 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services
     .AddHealthChecks()
-    .AddCheck("self", static () => HealthCheckResult.Healthy(), tags: ["live"]);
+    .AddCheck("self", static () => HealthCheckResult.Healthy(), tags: ["live"])
+    .AddAchPayRepositoryHealthChecks();
 
 builder.Services
     .AddControllers()
