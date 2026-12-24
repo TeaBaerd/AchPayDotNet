@@ -1,5 +1,9 @@
+using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Cryptography;
+using AchPay.Abstractions.Templates;
+using AchPay.Logic.AccountTokens;
 using AchPay.Logic.Cryptography;
+using AchPay.Logic.Templates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,6 +23,9 @@ public static class LogicServiceCollectionExtensions
         services.Configure<AeadEncryptionOptions>(configuration.GetSection(AeadEncryptionOptions.SectionName));
         services.TryAddSingleton<IKeyRingProvider, EnvironmentKeyRingProvider>();
         services.TryAddSingleton<IAeadEncryptionService, AesGcmAeadEncryptionService>();
+        services.TryAddScoped<IAccountTokenService, AccountTokenService>();
+        services.TryAddScoped<IAchFileHeaderTemplateService, AchFileHeaderTemplateService>();
+        services.TryAddScoped<IAchBatchHeaderTemplateService, AchBatchHeaderTemplateService>();
         services.AddHostedService<EncryptionStartupValidator>();
 
         return services;
