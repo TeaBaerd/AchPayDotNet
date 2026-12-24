@@ -1,10 +1,13 @@
+using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Persistence;
+using AchPay.Abstractions.Templates;
 using AchPay.Repository.Concurrency;
 using AchPay.Repository.Configuration;
 using AchPay.Repository.HealthChecks;
 using AchPay.Repository.Interceptors;
 using AchPay.Repository.Pagination;
+using AchPay.Repository.Repositories;
 using AchPay.Repository.Sequences;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -66,6 +69,9 @@ public static class RepositoryServiceCollectionExtensions
 
         services.TryAddScoped<ITraceSequenceAllocator, SqlServerTraceSequenceAllocator>();
         services.TryAddScoped<IAdvisoryLockProvider, SqlServerAdvisoryLockProvider>();
+        services.TryAddScoped<IAccountTokenRepository, SqlServerAccountTokenRepository>();
+        services.TryAddScoped<IAchFileHeaderTemplateRepository, SqlServerAchFileHeaderTemplateRepository>();
+        services.TryAddScoped<IAchBatchHeaderTemplateRepository, SqlServerAchBatchHeaderTemplateRepository>();
         services.AddHostedService<PersistenceStartupValidator>();
 
         return services;
