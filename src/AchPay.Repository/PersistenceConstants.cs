@@ -33,4 +33,15 @@ internal static class PersistenceConstants
     public const int MaxCompanyEntryDescriptionLength = 10;
     public const int MaxCompanyDescriptiveDateLength = 6;
     public const int OriginatingDfiIdentificationLength = 8;
+    public const int MaxPaymentDirectionLength = 16;
+    public const int MaxEntryTypeLength = 16;
+    public const int TransactionCodeLength = 2;
+    public const int RequestHashLength = 64;
+    public const int MaxIndividualIdentificationNumberLength = 15;
+    public const int MaxIndividualNameLength = 22;
+    public const int MaxDiscretionaryDataLength = 2;
+    public const int MaxCancellationReasonLength = 256;
+    public const int AddendaTypeCodeLength = 2;
+    public const int MaxPaymentRelatedInformationLength = 80;
+    public const string PaymentIdempotencyUniqueIndexName = "UQ_AchPayment_CreatedBy_IdempotencyKey_Active";
 }

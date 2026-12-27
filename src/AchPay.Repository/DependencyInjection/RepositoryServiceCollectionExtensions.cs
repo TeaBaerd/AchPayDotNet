@@ -1,5 +1,6 @@
 using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Pagination;
+using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
 using AchPay.Repository.Concurrency;
@@ -72,6 +73,7 @@ public static class RepositoryServiceCollectionExtensions
         services.TryAddScoped<IAccountTokenRepository, SqlServerAccountTokenRepository>();
         services.TryAddScoped<IAchFileHeaderTemplateRepository, SqlServerAchFileHeaderTemplateRepository>();
         services.TryAddScoped<IAchBatchHeaderTemplateRepository, SqlServerAchBatchHeaderTemplateRepository>();
+        services.TryAddScoped<IAchPaymentRepository, SqlServerAchPaymentRepository>();
         services.AddHostedService<PersistenceStartupValidator>();
 
         return services;
