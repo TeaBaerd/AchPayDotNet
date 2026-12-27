@@ -75,7 +75,42 @@ All secrets, keys, and database credentials must be supplied via environment var
 | `GET` | `/health/live` | ASP.NET Core liveness health check (`live` tag, exempt from rate limiting) |
 | `GET` | `/health/ready` | ASP.NET Core readiness health check including SQL Server check (exempt from rate limiting) |
 
+## Authenticated Endpoints
+
+All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `clientId` claim (`<= 50` chars) and enforce strict client ownership (`CreatedBy == clientId`, returning `404 Not Found` for missing, soft-deleted, or cross-client IDs).
+
+### Account Tokens (`/api/account-tokens`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/account-tokens` | Bulk create encrypted account tokens (`1..100` items). Returns `201 Created` with `accountTokenIds` only. Validates 1–17 char ASCII alphanumeric/hyphen account numbers, 9-digit ABA Mod-10 routing checksum (rejecting `000000000`), `CHECKING`/`SAVINGS`, and 1–22 char `accountHolderName`. Encrypts via `IAeadEncryptionService` (`AchAccountToken:v1:{tokenId}:{keyVersion}`). |
+| `POST` | `/api/account-tokens/search` | Accepts `{ "accountTokenId": "<guid>" }` in the POST body (never URL/query string). Returns `200 OK` with projected fields only (`accountNumberLastFour`, `routingNumber`, `accountType`, `accountHolderName`) without selecting encrypted columns. |
+| `DELETE` | `/api/account-tokens` | Client-scoped atomic bulk soft delete (`1..100` IDs in JSON body), recording UTC `RemovedAt`/`RemovedBy`. Returns `204 No Content`. |
+
+- Internal `IAccountTokenService.ResolveDecryptedAsync` is strictly server-side and never exposed over REST.
+- Key-rotation re-encryption is supported via `IAccountTokenService.ReEncryptStaleTokensAsync`.
+- `GET`, `PUT`, and `PATCH` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+
+### Immutable File & Batch Header Templates
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/ach-file-header-templates` | Create an immutable NACHA File Header (`1`/`9`) template. Preserves leading spaces/zeroes on fixed-width `immediateDestination` and `immediateOrigin`. Returns `201 Created`. |
+| `GET` | `/api/ach-file-header-templates` | Keyset-paginated list (`pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned file header templates. |
+| `GET` | `/api/ach-file-header-templates/{templateId}` | Retrieve an active client-owned file header template (`404` otherwise). |
+| `DELETE` | `/api/ach-file-header-templates/{templateId}` | Soft delete a file header template (`204 No Content`). Returns `409 Conflict` if active batch header templates still reference it. |
+| `POST` | `/api/ach-batch-header-templates` | Create an immutable NACHA Batch Header (`5`/`8`) template. Preserves leading zeroes/spaces on fixed-width codes, validates `serviceClassCode` (`200`/`220`/`225`) and supported SEC codes (`IAT` rejected with `422 UNSUPPORTED_SEC`), and requires an active client-owned `achFileHeaderTemplateId` (`404` otherwise). Returns `201 Created`. |
+| `GET` | `/api/ach-batch-header-templates` | Keyset-paginated list (`achFileHeaderTemplateId`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned batch header templates. |
+| `GET` | `/api/ach-batch-header-templates/{templateId}` | Retrieve an active client-owned batch header template (`404` otherwise). |
+| `DELETE` | `/api/ach-batch-header-templates/{templateId}` | Soft delete a batch header template (`204 No Content`). |
+
+- Both template resources are immutable after creation: `PUT` and `PATCH` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+
 ## Database Migrations (`Development`, `QA`, `Production`)
+
+Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/Scripts/`:
+- `0001_InitialPersistenceFoundation.sql` — `SeqAchTraceNumber`, `AchDistributedLock`, `AchOutboxEvent`.
+- `0002_AddAccountTokensAndHeaderTemplates.sql` — `AchAccountToken`, `AchFileHeaderTemplate`, `AchBatchHeaderTemplate`.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 

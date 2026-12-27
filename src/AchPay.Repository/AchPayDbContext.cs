@@ -14,6 +14,12 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchOutboxEventEntity> OutboxEvents => Set<AchOutboxEventEntity>();
 
+    public DbSet<AchAccountTokenEntity> AccountTokens => Set<AchAccountTokenEntity>();
+
+    public DbSet<AchFileHeaderTemplateEntity> FileHeaderTemplates => Set<AchFileHeaderTemplateEntity>();
+
+    public DbSet<AchBatchHeaderTemplateEntity> BatchHeaderTemplates => Set<AchBatchHeaderTemplateEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

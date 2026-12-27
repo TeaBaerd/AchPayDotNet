@@ -1,10 +1,14 @@
 using System.Security.Cryptography;
+using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Templates;
+using AchPay.Api.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
@@ -67,6 +71,12 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddControllers().AddApplicationPart(typeof(TestProbeController).Assembly);
+            services.RemoveAll<IAccountTokenRepository>();
+            services.RemoveAll<IAchFileHeaderTemplateRepository>();
+            services.RemoveAll<IAchBatchHeaderTemplateRepository>();
+            services.AddSingleton<IAccountTokenRepository, InMemoryAccountTokenRepository>();
+            services.AddSingleton<IAchFileHeaderTemplateRepository, InMemoryAchFileHeaderTemplateRepository>();
+            services.AddSingleton<IAchBatchHeaderTemplateRepository, InMemoryAchBatchHeaderTemplateRepository>();
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
