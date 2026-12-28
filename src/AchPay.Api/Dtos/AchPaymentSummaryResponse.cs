@@ -23,4 +23,7 @@ public sealed record AchPaymentSummaryResponse(
     DateTimeOffset UpdatedAtUtc,
     string UpdatedBy,
     string? DuplicateFlag = null,
-    Guid? DuplicateOfPaymentId = null);
+    Guid? DuplicateOfPaymentId = null,
+    Guid? AchBatchId = null,
+    Guid? AchGeneratedFileId = null,
+    string? TraceNumber = null);

@@ -92,6 +92,35 @@ internal sealed class InMemoryAccountTokenRepository : IAccountTokenRepository
             r.CreatedBy));
     }
 
+    public Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default)
+    {
+        Dictionary<Guid, AccountTokenEncryptedRecord> map = [];
+        foreach (Guid id in accountTokenIds.Distinct())
+        {
+            if (_tokens.TryGetValue(id, out StoredToken? stored)
+                && !stored.IsRemoved
+                && string.Equals(stored.Record.CreatedBy, clientId, StringComparison.Ordinal))
+            {
+                NewAccountTokenRecord r = stored.Record;
+                map[id] = new AccountTokenEncryptedRecord(
+                    r.Id,
+                    r.AccountNumberEncrypted,
+                    r.EncryptionKeyVersion,
+                    r.AccountNumberLastFour,
+                    r.RoutingNumber,
+                    r.AccountType,
+                    r.AccountHolderName,
+                    r.CreatedAtUtc,
+                    r.CreatedBy);
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>>(map);
+    }
+
     public Task<bool> TrySoftDeleteBulkAsync(
         IReadOnlyList<Guid> accountTokenIds,
         string clientId,

@@ -620,7 +620,10 @@ internal sealed class SqlServerAchPaymentRepository : IAchPaymentRepository
                 p.UpdatedAt,
                 p.UpdatedBy,
                 p.DuplicateFlag,
-                p.DuplicateOfPaymentId),
+                p.DuplicateOfPaymentId,
+                p.AchBatchId,
+                p.AchGeneratedFileId,
+                p.TraceNumber),
             static item => new KeysetCursor(item.CreatedAtUtc, item.Id),
             cancellationToken);
     }
@@ -841,7 +844,10 @@ internal sealed class SqlServerAchPaymentRepository : IAchPaymentRepository
             entity.UpdatedBy,
             addenda,
             entity.DuplicateFlag,
-            entity.DuplicateOfPaymentId);
+            entity.DuplicateOfPaymentId,
+            entity.AchBatchId,
+            entity.AchGeneratedFileId,
+            entity.TraceNumber);
     }
 
     private static bool IsPaymentIdempotencyUniqueViolation(DbUpdateException exception)

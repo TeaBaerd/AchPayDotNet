@@ -137,6 +137,35 @@ internal sealed class SqlServerAccountTokenRepository : IAccountTokenRepository
         return entity is null ? null : MapEncrypted(entity);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(accountTokenIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
+
+        Guid[] distinctIds = accountTokenIds.Where(static id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return new Dictionary<Guid, AccountTokenEncryptedRecord>();
+        }
+
+        List<AchAccountTokenEntity> entities = await _dbContext.AccountTokens
+            .AsNoTracking()
+            .Where(t => t.CreatedBy == clientId && distinctIds.Contains(t.Id))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        Dictionary<Guid, AccountTokenEncryptedRecord> map = new(entities.Count);
+        foreach (AchAccountTokenEntity entity in entities)
+        {
+            map[entity.Id] = MapEncrypted(entity);
+        }
+
+        return map;
+    }
+
     public async Task<bool> TrySoftDeleteBulkAsync(
         IReadOnlyList<Guid> accountTokenIds,
         string clientId,

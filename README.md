@@ -71,6 +71,14 @@ All secrets, keys, and database credentials must be supplied via environment var
 | `AchVelocityLimits__CeilingDailyPaymentCount` | `100000` | System ceiling for daily payment count per client. |
 | `AchVelocityLimits__AdvisoryLockTimeoutSeconds` | `10` | SQL Server `sp_getapplock` timeout for `achnet:velocity:{clientId}` serialization. |
 | `AchBusinessRules__EnableIatOrigination` | `false` | Keeps `IAT` explicitly rejected with `422 UNSUPPORTED_SEC` until full `710`–`716` generation is enabled. |
+| `AchFileGeneration__AdvisoryLockTimeoutSeconds` | `30` | SQL Server `sp_getapplock` timeout for `achpay:filegen:{clientId}` batch aggregation and file generation serialization. |
+| `FileStorage__Provider` | `SqlServer` | Encrypted NACHA file content backend: `SqlServer` (dev/fallback encrypted table `dbo.AchGeneratedFileContent`) or `AzureBlob`. |
+| `FileStorage__AllowSqlFallbackInProduction` | `false` | Keeps `SqlServer` file storage blocked in `Production` unless explicitly opted in. |
+| `FileStorage__AzureBlob__ConnectionString` | `""` | Azure Blob Storage connection string (required when `Provider=AzureBlob` unless `ServiceUri` is set). |
+| `FileStorage__AzureBlob__ServiceUri` | `""` | Alternative Azure Blob Storage absolute service URI (HTTPS required in `Production`; SAS/pre-authenticated or Azurite URI). |
+| `FileStorage__AzureBlob__ContainerName` | `ach-generated-files` | Target Azure Blob container name (3–63 lowercase alphanumeric/single-hyphen chars). |
+| `FileStorage__AzureBlob__BlobPrefix` | `ach-files` | Blob path prefix used for `{prefix}/{fileId}.enc` ciphertext envelopes. |
+| `FileStorage__AzureBlob__CreateContainerIfNotExists` | `false` | Creates the Azure Blob container with private access (`PublicAccessType.None`) on first upload when enabled. |
 
 ### Persistence & Data Conventions
 
@@ -157,6 +165,20 @@ All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `cl
 | `PUT` | `/api/ach-velocity-limits` | Create or update custom per-client limits serialized with `sp_getapplock` (`achnet:velocity:{clientId}`). Enforces `single <= batch <= daily` hierarchy for debit and credit, system ceilings, `duplicateWindowHours` (`0..720`), and `duplicateAction` (`REJECT` or `FLAG`). Returns `422` on rule violations. |
 | `DELETE` | `/api/ach-velocity-limits` | Soft delete custom client velocity limits (`204 No Content`), reverting to system defaults. Returns `404 Not Found` if no active custom configuration exists. |
 
+### Generated NACHA Files & Batches (`/api/ach-files`, `/api/ach-batches`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/ach-files/generate` | Aggregate eligible `PENDING` unbatched payments into immutable NACHA batches grouped by file header template -> `(EffectiveEntryDate, BatchHeaderTemplateId)`. Accepts optional `{ "achFileHeaderTemplateId", "effectiveEntryDate", "sameDay" }`. Runs pre-batch validation (reporting invalid entries in `skippedPayments` without blocking valid batches), allocates lock-free 15-digit `TraceNumber`s via SQL Server `SEQUENCE` `[dbo].[SeqAchTraceNumber]`, rotates daily `FileIdModifier` (`A`–`Z`, `0`–`9`, retaining soft-deleted modifiers), generates strict 94-character printable US-ASCII records (`1`, `5`, `6` with JIT in-memory account decryption and `CTX` layout, `7`, `8`, `9`, `9999...9` blocking padding), encrypts payloads via `IAeadEncryptionService` (`AchGeneratedFileContent:v1:{fileId}:{keyVersion}`) into pluggable `IAchFileContentStore`, transitions included payments `PENDING -> BATCHED -> FILE_GENERATED`, and emits zero-PII outbox events. Returns `201 Created` when files are generated or `200 OK` when none are generated (`404` on unknown/cross-client template filter, `409` on exhausted daily modifiers or concurrent conflict). |
+| `GET` | `/api/ach-files` | Keyset-paginated list (`status`, `achFileHeaderTemplateId`, `fileCreationDateFrom`, `fileCreationDateTo`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned generated file metadata (never returns plaintext NACHA content or ciphertext). |
+| `GET` | `/api/ach-files/{fileId}` | Retrieve generated file metadata and ordered batches (`404` otherwise). |
+| `GET` | `/api/ach-files/{fileId}/trace-mappings` | Keyset-paginated list (`achBatchId`, `batchNumber`, `traceNumber`, `pageSize`, `cursor`, `direction=asc\|desc`) of trace number -> payment mappings containing no account numbers, routing numbers, or `accountTokenId` (`404` if file missing/cross-client). |
+| `GET` | `/api/ach-batches` | Keyset-paginated list (`achGeneratedFileId`, `achBatchHeaderTemplateId`, `status`, `standardEntryClassCode`, `effectiveEntryDateFrom`, `effectiveEntryDateTo`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned batches. |
+| `GET` | `/api/ach-batches/{batchId}` | Retrieve batch metadata (`404` otherwise). |
+
+- Generated files, batches, and trace mappings are immutable: `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+- Plaintext NACHA payloads, ciphertext, account numbers, and routing numbers are never returned by REST endpoints or written to logs/outbox payloads.
+
 ## Database Migrations (`Development`, `QA`, `Production`)
 
 Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/Scripts/`:
@@ -164,6 +186,7 @@ Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/S
 - `0002_AddAccountTokensAndHeaderTemplates.sql` — `AchAccountToken`, `AchFileHeaderTemplate`, `AchBatchHeaderTemplate`.
 - `0003_AddAchPaymentsAndStateHistory.sql` — `AchPayment`, `AchPaymentAddenda`, `AchPaymentStateHistory`.
 - `0004_AddVelocityLimitsAndPaymentDuplicateFlags.sql` — `AchVelocityLimit` and `AchPayment` duplicate columns/constraints/index.
+- `0005_AddAchFilesBatchesTraceMappingsAndContentStore.sql` — `AchGeneratedFile`, `AchBatch`, `AchFileTraceMapping`, `AchGeneratedFileContent`, and `AchPayment` batch/file/trace link columns/constraints/indexes.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 

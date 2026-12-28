@@ -45,6 +45,17 @@ internal static class PersistenceConstants
     public const int MaxPaymentRelatedInformationLength = 80;
     public const int MaxDuplicateFlagLength = 32;
     public const int MaxDuplicateActionLength = 16;
+    public const int TraceNumberLength = 15;
+    public const int EntryHashLength = 10;
+    public const int FileCreationTimeLength = 4;
+    public const int FileIdModifierLength = 1;
+    public const int ContentSha256Length = 64;
+    public const int MaxFileNameLength = 128;
+    public const int MaxStorageProviderLength = 32;
+    public const int MaxStorageReferenceLength = 256;
     public const string PaymentIdempotencyUniqueIndexName = "UQ_AchPayment_CreatedBy_IdempotencyKey_Active";
     public const string VelocityLimitClientIdUniqueIndexName = "UQ_AchVelocityLimit_ClientId_Active";
+    public const string FileModifierUniqueIndexName = "UQ_AchGeneratedFile_Template_CreationDate_Modifier";
+    public const string TraceMappingTraceNumberUniqueIndexName = "UQ_AchFileTraceMapping_TraceNumber";
+    public const string PaymentTraceNumberUniqueIndexName = "UQ_AchPayment_TraceNumber";
 }

@@ -49,6 +49,12 @@ internal sealed class AchPaymentEntity : AuditableEntity
 
     public Guid? DuplicateOfPaymentId { get; private set; }
 
+    public Guid? AchBatchId { get; private set; }
+
+    public Guid? AchGeneratedFileId { get; private set; }
+
+    public string? TraceNumber { get; private set; }
+
     public static AchPaymentEntity Create(
         Guid id,
         string idempotencyKey,
@@ -186,6 +192,56 @@ internal sealed class AchPaymentEntity : AuditableEntity
         }
 
         MarkUpdated(actor, now);
+    }
+
+    public (int BatchedSequence, int FileGeneratedSequence) MarkBatchedAndFileGenerated(
+        Guid achBatchId,
+        Guid achGeneratedFileId,
+        string traceNumber,
+        DateTimeOffset occurredAtUtc,
+        string actor)
+    {
+        EnsureNotRemoved();
+
+        if (achBatchId == Guid.Empty)
+        {
+            throw new ArgumentException("Batch ID cannot be empty.", nameof(achBatchId));
+        }
+
+        if (achGeneratedFileId == Guid.Empty)
+        {
+            throw new ArgumentException("Generated file ID cannot be empty.", nameof(achGeneratedFileId));
+        }
+
+        if (string.IsNullOrEmpty(traceNumber)
+            || traceNumber.Length != PersistenceConstants.TraceNumberLength
+            || !traceNumber.All(char.IsAsciiDigit))
+        {
+            throw new ArgumentException("Trace number must be exactly 15 ASCII digits.", nameof(traceNumber));
+        }
+
+        if (!string.Equals(Status, AchPaymentStatusValues.Pending, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only PENDING payments can be batched and file-generated.");
+        }
+
+        if (AchBatchId is not null || AchGeneratedFileId is not null || TraceNumber is not null)
+        {
+            throw new InvalidOperationException("Payment is already linked to an ACH batch or generated file.");
+        }
+
+        DateTimeOffset now = EnsureUtc(occurredAtUtc, nameof(occurredAtUtc));
+        AchBatchId = achBatchId;
+        AchGeneratedFileId = achGeneratedFileId;
+        TraceNumber = traceNumber;
+
+        int batchedSequence = StateSequence + 1;
+        int fileGeneratedSequence = batchedSequence + 1;
+        StateSequence = fileGeneratedSequence;
+        Status = AchPaymentStatusValues.FileGenerated;
+
+        MarkUpdated(actor, now);
+        return (batchedSequence, fileGeneratedSequence);
     }
 
     private static string ValidateExactLength(string value, int expectedLength, string paramName)

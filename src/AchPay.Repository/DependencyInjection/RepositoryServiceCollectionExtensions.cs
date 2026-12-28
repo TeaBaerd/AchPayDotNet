@@ -1,4 +1,5 @@
 using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
@@ -11,6 +12,7 @@ using AchPay.Repository.Interceptors;
 using AchPay.Repository.Pagination;
 using AchPay.Repository.Repositories;
 using AchPay.Repository.Sequences;
+using AchPay.Repository.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +71,8 @@ public static class RepositoryServiceCollectionExtensions
                 });
         });
 
+        services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
+
         services.TryAddScoped<ITraceSequenceAllocator, SqlServerTraceSequenceAllocator>();
         services.TryAddScoped<IAdvisoryLockProvider, SqlServerAdvisoryLockProvider>();
         services.TryAddScoped<IAccountTokenRepository, SqlServerAccountTokenRepository>();
@@ -76,7 +80,21 @@ public static class RepositoryServiceCollectionExtensions
         services.TryAddScoped<IAchBatchHeaderTemplateRepository, SqlServerAchBatchHeaderTemplateRepository>();
         services.TryAddScoped<IAchPaymentRepository, SqlServerAchPaymentRepository>();
         services.TryAddScoped<IAchVelocityLimitRepository, SqlServerAchVelocityLimitRepository>();
+        services.TryAddScoped<IAchFileRepository, SqlServerAchFileRepository>();
+        services.TryAddSingleton<IAzureBlobObjectClient, AzureSdkBlobObjectClient>();
+        services.TryAddScoped<IAchFileEncryptedBlobStore>(serviceProvider =>
+        {
+            FileStorageOptions storageOptions = serviceProvider.GetRequiredService<IOptions<FileStorageOptions>>().Value;
+            string provider = storageOptions.Provider?.Trim() ?? string.Empty;
+            if (string.Equals(provider, AchFileGenerationConstants.StorageProviderAzureBlob, StringComparison.OrdinalIgnoreCase))
+            {
+                return ActivatorUtilities.CreateInstance<AzureBlobAchFileEncryptedBlobStore>(serviceProvider);
+            }
+
+            return ActivatorUtilities.CreateInstance<SqlServerAchFileEncryptedBlobStore>(serviceProvider);
+        });
         services.AddHostedService<PersistenceStartupValidator>();
+        services.AddHostedService<FileStorageStartupValidator>();
 
         return services;
     }

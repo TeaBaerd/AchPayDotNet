@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Payments;
+using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
 using AchPay.Abstractions.VelocityLimits;
 using AchPay.Api.Tests.Fakes;
@@ -78,11 +80,23 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAchBatchHeaderTemplateRepository>();
             services.RemoveAll<IAchPaymentRepository>();
             services.RemoveAll<IAchVelocityLimitRepository>();
+            services.RemoveAll<IAchFileRepository>();
+            services.RemoveAll<IAchFileEncryptedBlobStore>();
+            services.RemoveAll<ITraceSequenceAllocator>();
+
             services.AddSingleton<IAccountTokenRepository, InMemoryAccountTokenRepository>();
-            services.AddSingleton<IAchFileHeaderTemplateRepository, InMemoryAchFileHeaderTemplateRepository>();
-            services.AddSingleton<IAchBatchHeaderTemplateRepository, InMemoryAchBatchHeaderTemplateRepository>();
+            services.AddSingleton<InMemoryAchFileHeaderTemplateRepository>();
+            services.AddSingleton<IAchFileHeaderTemplateRepository>(static sp => sp.GetRequiredService<InMemoryAchFileHeaderTemplateRepository>());
+            services.AddSingleton<InMemoryAchBatchHeaderTemplateRepository>();
+            services.AddSingleton<IAchBatchHeaderTemplateRepository>(static sp => sp.GetRequiredService<InMemoryAchBatchHeaderTemplateRepository>());
             services.AddSingleton<IAchVelocityLimitRepository, InMemoryAchVelocityLimitRepository>();
-            services.AddSingleton<IAchPaymentRepository, InMemoryAchPaymentRepository>();
+            services.AddSingleton<InMemoryAchPaymentRepository>();
+            services.AddSingleton<IAchPaymentRepository>(static sp => sp.GetRequiredService<InMemoryAchPaymentRepository>());
+            services.AddSingleton<InMemoryAchFileEncryptedBlobStore>();
+            services.AddSingleton<IAchFileEncryptedBlobStore>(static sp => sp.GetRequiredService<InMemoryAchFileEncryptedBlobStore>());
+            services.AddSingleton<ITraceSequenceAllocator, InMemoryTraceSequenceAllocator>();
+            services.AddSingleton<InMemoryAchFileRepository>();
+            services.AddSingleton<IAchFileRepository>(static sp => sp.GetRequiredService<InMemoryAchFileRepository>());
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {

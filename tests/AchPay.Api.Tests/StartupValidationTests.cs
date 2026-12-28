@@ -75,4 +75,59 @@ public sealed class StartupValidationTests
 
         Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
     }
+
+    [Fact]
+    public void InvalidFileStorageProvider_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["FileStorage:Provider"] = "UnknownProvider"
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void ProductionWithSqlServerFileStorageFallback_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory baseFactory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Authentication:JwtBearer:Authority"] = "https://login.example.com",
+            ["Persistence:ConnectionString"] = "Server=prod-sql;Database=AchPay;Encrypt=true;",
+            ["Persistence:ApplyMigrationsOnStartup"] = "false",
+            ["FileStorage:Provider"] = "SqlServer",
+            ["FileStorage:AllowSqlFallbackInProduction"] = "false"
+        });
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void InvalidAzureBlobFileStorageConfiguration_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["FileStorage:Provider"] = "AzureBlob",
+            ["FileStorage:AzureBlob:ContainerName"] = "ach-files",
+            ["FileStorage:AzureBlob:ConnectionString"] = "",
+            ["FileStorage:AzureBlob:ServiceUri"] = ""
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void InvalidFileGenerationAdvisoryLockTimeout_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["AchFileGeneration:AdvisoryLockTimeoutSeconds"] = "0"
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
 }
