@@ -113,6 +113,31 @@ internal sealed class AchBatchEntity : AuditableEntity
         return entity;
     }
 
+    public void MarkTransmitted(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchBatchStatusValues.FileGenerated, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only FILE_GENERATED batches can transition to TRANSMITTED.");
+        }
+
+        Status = AchBatchStatusValues.Transmitted;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
+    public void MarkFailed(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchBatchStatusValues.FileGenerated, StringComparison.Ordinal)
+            && !string.Equals(Status, AchBatchStatusValues.Transmitted, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only FILE_GENERATED or TRANSMITTED batches can transition to FAILED.");
+        }
+
+        Status = AchBatchStatusValues.Failed;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
     private static void ValidateExactDigits(string value, int expectedLength, string paramName)
     {
         if (string.IsNullOrEmpty(value) || value.Length != expectedLength || !value.All(char.IsAsciiDigit))

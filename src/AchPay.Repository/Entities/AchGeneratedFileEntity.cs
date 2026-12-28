@@ -141,6 +141,68 @@ internal sealed class AchGeneratedFileEntity : AuditableEntity
         return entity;
     }
 
+    public void MarkTransmitting(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchFileStatusValues.Generated, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only GENERATED files can transition to TRANSMITTING.");
+        }
+
+        Status = AchFileStatusValues.Transmitting;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
+    public void ReturnToGenerated(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchFileStatusValues.Transmitting, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only TRANSMITTING files can return to GENERATED.");
+        }
+
+        Status = AchFileStatusValues.Generated;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
+    public void MarkTransmitted(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchFileStatusValues.Transmitting, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only TRANSMITTING files can transition to TRANSMITTED.");
+        }
+
+        Status = AchFileStatusValues.Transmitted;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
+    public void MarkAcknowledged(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchFileStatusValues.Transmitting, StringComparison.Ordinal)
+            && !string.Equals(Status, AchFileStatusValues.Transmitted, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only TRANSMITTING or TRANSMITTED files can transition to ACKNOWLEDGED.");
+        }
+
+        Status = AchFileStatusValues.Acknowledged;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
+    public void MarkFailed(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchFileStatusValues.Transmitting, StringComparison.Ordinal)
+            && !string.Equals(Status, AchFileStatusValues.Transmitted, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only TRANSMITTING or TRANSMITTED files can transition to FAILED.");
+        }
+
+        Status = AchFileStatusValues.Failed;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
     private static void ValidateFileIdModifier(string value)
     {
         if (string.IsNullOrEmpty(value) || value.Length != PersistenceConstants.FileIdModifierLength)

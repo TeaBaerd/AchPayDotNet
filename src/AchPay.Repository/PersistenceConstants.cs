@@ -53,9 +53,20 @@ internal static class PersistenceConstants
     public const int MaxFileNameLength = 128;
     public const int MaxStorageProviderLength = 32;
     public const int MaxStorageReferenceLength = 256;
+    public const int MaxTransportTypeLength = 32;
+    public const int MaxScopeLength = 32;
+    public const int MaxCutoffWindowKeyLength = 64;
+    public const int MaxOdfiReferenceIdLength = 128;
+    public const int MaxAcknowledgmentCodeLength = 32;
+    public const int MaxErrorCodeLength = 64;
+    public const int MaxErrorMessageLength = 500;
     public const string PaymentIdempotencyUniqueIndexName = "UQ_AchPayment_CreatedBy_IdempotencyKey_Active";
     public const string VelocityLimitClientIdUniqueIndexName = "UQ_AchVelocityLimit_ClientId_Active";
     public const string FileModifierUniqueIndexName = "UQ_AchGeneratedFile_Template_CreationDate_Modifier";
     public const string TraceMappingTraceNumberUniqueIndexName = "UQ_AchFileTraceMapping_TraceNumber";
     public const string PaymentTraceNumberUniqueIndexName = "UQ_AchPayment_TraceNumber";
+    public const string DispatchRunCutoffWindowUniqueIndexName = "UQ_AchDispatchRun_CutoffWindowKey_Active";
+    public const string TransmissionAttemptUniqueIndexName = "UQ_AchFileTransmission_FileId_AttemptNumber_Active";
+    public const string TransmissionInProgressUniqueIndexName = "UQ_AchFileTransmission_FileId_InProgress_Active";
+    public const string ArchiveTransmissionUniqueIndexName = "UQ_AchTransmittedFileArchive_TransmissionId_Active";
 }

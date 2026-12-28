@@ -36,6 +36,12 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchGeneratedFileContentEntity> GeneratedFileContents => Set<AchGeneratedFileContentEntity>();
 
+    public DbSet<AchDispatchRunEntity> DispatchRuns => Set<AchDispatchRunEntity>();
+
+    public DbSet<AchFileTransmissionEntity> FileTransmissions => Set<AchFileTransmissionEntity>();
+
+    public DbSet<AchTransmittedFileArchiveEntity> TransmittedFileArchives => Set<AchTransmittedFileArchiveEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

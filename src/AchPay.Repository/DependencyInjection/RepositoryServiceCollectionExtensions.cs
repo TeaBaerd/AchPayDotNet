@@ -4,6 +4,7 @@ using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.Transmissions;
 using AchPay.Abstractions.VelocityLimits;
 using AchPay.Repository.Concurrency;
 using AchPay.Repository.Configuration;
@@ -75,12 +76,14 @@ public static class RepositoryServiceCollectionExtensions
 
         services.TryAddScoped<ITraceSequenceAllocator, SqlServerTraceSequenceAllocator>();
         services.TryAddScoped<IAdvisoryLockProvider, SqlServerAdvisoryLockProvider>();
+        services.TryAddScoped<IDistributedLockStore, SqlServerDistributedLockStore>();
         services.TryAddScoped<IAccountTokenRepository, SqlServerAccountTokenRepository>();
         services.TryAddScoped<IAchFileHeaderTemplateRepository, SqlServerAchFileHeaderTemplateRepository>();
         services.TryAddScoped<IAchBatchHeaderTemplateRepository, SqlServerAchBatchHeaderTemplateRepository>();
         services.TryAddScoped<IAchPaymentRepository, SqlServerAchPaymentRepository>();
         services.TryAddScoped<IAchVelocityLimitRepository, SqlServerAchVelocityLimitRepository>();
         services.TryAddScoped<IAchFileRepository, SqlServerAchFileRepository>();
+        services.TryAddScoped<IAchTransmissionRepository, SqlServerAchTransmissionRepository>();
         services.TryAddSingleton<IAzureBlobObjectClient, AzureSdkBlobObjectClient>();
         services.TryAddScoped<IAchFileEncryptedBlobStore>(serviceProvider =>
         {
