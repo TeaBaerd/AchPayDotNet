@@ -21,4 +21,6 @@ public sealed record AchPaymentSummaryResponse(
     DateTimeOffset CreatedAtUtc,
     string CreatedBy,
     DateTimeOffset UpdatedAtUtc,
-    string UpdatedBy);
+    string UpdatedBy,
+    string? DuplicateFlag = null,
+    Guid? DuplicateOfPaymentId = null);
