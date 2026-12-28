@@ -368,7 +368,10 @@ public sealed class AchPaymentsController : ControllerBase
             record.UpdatedAtUtc,
             record.UpdatedBy,
             record.DuplicateFlag,
-            record.DuplicateOfPaymentId);
+            record.DuplicateOfPaymentId,
+            record.AchBatchId,
+            record.AchGeneratedFileId,
+            record.TraceNumber);
     }
 
     private static AchPaymentResponse MapResponse(AchPaymentRecord record)
@@ -405,7 +408,10 @@ public sealed class AchPaymentsController : ControllerBase
             record.UpdatedBy,
             addenda,
             record.DuplicateFlag,
-            record.DuplicateOfPaymentId);
+            record.DuplicateOfPaymentId,
+            record.AchBatchId,
+            record.AchGeneratedFileId,
+            record.TraceNumber);
     }
 
     private static string FormatDirection(AchPaymentDirection direction)
