@@ -4,6 +4,7 @@ using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.Transmissions;
 using AchPay.Abstractions.VelocityLimits;
 using AchPay.Api.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -54,7 +55,9 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             ["Authentication:JwtBearer:RequireHttpsMetadata"] = "false",
             ["RateLimiting:PermitLimit"] = "100",
             ["RateLimiting:WindowSeconds"] = "60",
-            ["RequestLimits:MaxRequestBodySizeBytes"] = "1048576"
+            ["RequestLimits:MaxRequestBodySizeBytes"] = "1048576",
+            ["AchTransmission:Transport"] = "LocalMock",
+            ["AchTransmission:EnableBackgroundSchedulers"] = "false"
         };
 
         foreach (KeyValuePair<string, string?> pair in _overrides)
@@ -83,6 +86,8 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAchFileRepository>();
             services.RemoveAll<IAchFileEncryptedBlobStore>();
             services.RemoveAll<ITraceSequenceAllocator>();
+            services.RemoveAll<IDistributedLockStore>();
+            services.RemoveAll<IAchTransmissionRepository>();
 
             services.AddSingleton<IAccountTokenRepository, InMemoryAccountTokenRepository>();
             services.AddSingleton<InMemoryAchFileHeaderTemplateRepository>();
@@ -97,6 +102,9 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<ITraceSequenceAllocator, InMemoryTraceSequenceAllocator>();
             services.AddSingleton<InMemoryAchFileRepository>();
             services.AddSingleton<IAchFileRepository>(static sp => sp.GetRequiredService<InMemoryAchFileRepository>());
+            services.AddSingleton<IDistributedLockStore, InMemoryDistributedLockStore>();
+            services.AddSingleton<InMemoryAchTransmissionRepository>();
+            services.AddSingleton<IAchTransmissionRepository>(static sp => sp.GetRequiredService<InMemoryAchTransmissionRepository>());
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {

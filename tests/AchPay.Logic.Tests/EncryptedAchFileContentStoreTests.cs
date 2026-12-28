@@ -94,6 +94,48 @@ public sealed class EncryptedAchFileContentStoreTests
             store.RetrievePlaintextBytesAsync(fileId, meta.StorageReference, meta.EncryptionKeyVersion, meta.ContentSha256));
     }
 
+    [Fact]
+    public async Task StoreAndRetrieveArchive_UsesSeparateAeadDomainFromGeneratedFileContent()
+    {
+        (EncryptedAchFileContentStore store, InMemoryBlobStore blobStore, AesGcmAeadEncryptionService crypto) = CreateHarness();
+        Guid archiveId = Guid.NewGuid();
+        byte[] plaintextBytes = Encoding.ASCII.GetBytes(new string('6', 94) + "\n" + new string('8', 94));
+
+        StoredAchFileContentMetadata meta = await store.StoreArchiveAsync(archiveId, plaintextBytes, "client-a");
+        StoredEncryptedFileBlob stored = Assert.Single(blobStore.Blobs.Values);
+
+        Assert.DoesNotContain("6666666666", stored.Ciphertext, StringComparison.Ordinal);
+
+        // Decryption using archive domain succeeds.
+        byte[] roundTrip = await store.RetrieveArchivePlaintextBytesAsync(
+            archiveId,
+            meta.StorageReference,
+            meta.EncryptionKeyVersion,
+            meta.ContentSha256);
+        Assert.Equal(plaintextBytes, roundTrip);
+
+        // Decryption using generated-file domain must fail due to AAD domain separation.
+        await Assert.ThrowsAsync<AeadEncryptionException>(() =>
+            crypto.DecryptAsync(
+                new EncryptedPayload(stored.Ciphertext, stored.EncryptionKeyVersion),
+                new AeadContext(AeadDomains.AchGeneratedFileContent, archiveId.ToString("D"), "v1")));
+
+        await Assert.ThrowsAsync<AeadEncryptionException>(() =>
+            store.RetrievePlaintextBytesAsync(
+                archiveId,
+                meta.StorageReference,
+                meta.EncryptionKeyVersion,
+                meta.ContentSha256));
+
+        await store.DeleteArchiveAsync(archiveId, meta.StorageReference, "client-a");
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
+            store.RetrieveArchivePlaintextBytesAsync(
+                archiveId,
+                meta.StorageReference,
+                meta.EncryptionKeyVersion,
+                meta.ContentSha256));
+    }
+
     private sealed class InMemoryBlobStore : IAchFileEncryptedBlobStore
     {
         public Dictionary<Guid, StoredEncryptedFileBlob> Blobs { get; } = [];

@@ -297,4 +297,87 @@ internal sealed class InMemoryAchFileRepository : IAchFileRepository
                 static b => new KeysetCursor(b.CreatedAtUtc, b.Id)));
         }
     }
+
+    internal AchGeneratedFileRecord? GetFileForTransmission(Guid fileId, string? requiredClientId)
+    {
+        lock (_sync)
+        {
+            if (!_files.TryGetValue(fileId, out var entry) || entry.IsRemoved)
+            {
+                return null;
+            }
+
+            if (requiredClientId is not null && !string.Equals(entry.Record.CreatedBy, requiredClientId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            return entry.Record;
+        }
+    }
+
+    internal IReadOnlyList<Guid> ListGeneratedFileIds(
+        string? clientIdFilter,
+        Guid? fileHeaderTemplateIdFilter,
+        DateOnly? maxEffectiveEntryDateInclusive)
+    {
+        lock (_sync)
+        {
+            IEnumerable<AchGeneratedFileRecord> query = _files.Values
+                .Where(static e => !e.IsRemoved && e.Record.Status == AchFileStatus.Generated)
+                .Select(static e => e.Record);
+
+            if (!string.IsNullOrWhiteSpace(clientIdFilter))
+            {
+                query = query.Where(f => string.Equals(f.CreatedBy, clientIdFilter, StringComparison.Ordinal));
+            }
+
+            if (fileHeaderTemplateIdFilter.HasValue)
+            {
+                query = query.Where(f => f.AchFileHeaderTemplateId == fileHeaderTemplateIdFilter.Value);
+            }
+
+            if (maxEffectiveEntryDateInclusive.HasValue)
+            {
+                DateOnly maxDate = maxEffectiveEntryDateInclusive.Value;
+                query = query.Where(f => _batches.Values.Any(b => b.AchGeneratedFileId == f.Id && b.EffectiveEntryDate <= maxDate));
+            }
+
+            return query.OrderBy(static f => f.CreatedAtUtc).ThenBy(static f => f.Id).Select(static f => f.Id).ToArray();
+        }
+    }
+
+    internal void UpdateFileStatus(Guid fileId, AchFileStatus status, DateTimeOffset updatedAtUtc, string actor)
+    {
+        lock (_sync)
+        {
+            if (_files.TryGetValue(fileId, out var entry))
+            {
+                _files[fileId] = (entry.Record with { Status = status, UpdatedAtUtc = updatedAtUtc, UpdatedBy = actor }, entry.IsRemoved);
+            }
+        }
+    }
+
+    internal void CascadeBatchesStatus(Guid fileId, AchBatchStatus targetStatus, DateTimeOffset updatedAtUtc, string actor)
+    {
+        lock (_sync)
+        {
+            foreach (Guid batchId in _batches.Keys.ToArray())
+            {
+                AchBatchRecord batch = _batches[batchId];
+                if (batch.AchGeneratedFileId != fileId)
+                {
+                    continue;
+                }
+
+                bool transition = targetStatus == AchBatchStatus.Transmitted
+                    ? batch.Status == AchBatchStatus.FileGenerated
+                    : batch.Status is AchBatchStatus.FileGenerated or AchBatchStatus.Transmitted;
+                if (transition)
+                {
+                    _batches[batchId] = batch with { Status = targetStatus, UpdatedAtUtc = updatedAtUtc, UpdatedBy = actor };
+                }
+            }
+        }
+    }
 }

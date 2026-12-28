@@ -519,4 +519,67 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
             _outbox.AddRange(outboxEvents);
         }
     }
+
+    internal void CascadeFilePaymentsStatus(
+        Guid fileId,
+        AchPaymentStatus targetStatus,
+        string reason,
+        DateTimeOffset occurredAtUtc,
+        string actor,
+        Func<Guid, string, Guid, string, DateTimeOffset, AchOutboxEventDraft>? outboxFactory)
+    {
+        lock (_sync)
+        {
+            foreach (Guid paymentId in _payments.Keys.ToArray())
+            {
+                AchPaymentRecord existing = _payments[paymentId];
+                if (existing.AchGeneratedFileId != fileId)
+                {
+                    continue;
+                }
+
+                bool transition = targetStatus == AchPaymentStatus.Transmitted
+                    ? existing.Status == AchPaymentStatus.FileGenerated
+                    : existing.Status is AchPaymentStatus.FileGenerated or AchPaymentStatus.Transmitted;
+                if (!transition)
+                {
+                    continue;
+                }
+
+                int nextSeq = existing.StateSequence + 1;
+                AchPaymentStatus previous = existing.Status;
+                _payments[paymentId] = existing with
+                {
+                    Status = targetStatus,
+                    StateSequence = nextSeq,
+                    UpdatedAtUtc = occurredAtUtc,
+                    UpdatedBy = actor
+                };
+
+                _history[paymentId].Add(new AchPaymentStateHistoryRecord(
+                    Guid.NewGuid(),
+                    paymentId,
+                    nextSeq,
+                    previous,
+                    targetStatus,
+                    reason,
+                    occurredAtUtc,
+                    actor));
+
+                if (outboxFactory is not null)
+                {
+                    string statusText = targetStatus == AchPaymentStatus.Transmitted ? "TRANSMITTED" : "FAILED";
+                    _outbox.Add(outboxFactory(paymentId, existing.CreatedBy, fileId, statusText, occurredAtUtc));
+                }
+            }
+        }
+    }
+
+    internal void AddOutboxEvents(IEnumerable<AchOutboxEventDraft> events)
+    {
+        lock (_sync)
+        {
+            _outbox.AddRange(events);
+        }
+    }
 }
