@@ -11,6 +11,11 @@ public interface IAccountTokenRepository
         string clientId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<Guid, AccountTokenSummary>> FindSummariesByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default);
+
     Task<AccountTokenEncryptedRecord?> FindEncryptedAsync(
         Guid accountTokenId,
         string clientId,

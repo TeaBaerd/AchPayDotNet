@@ -4,5 +4,7 @@ public enum AchPaymentCreationOutcome
 {
     Created,
     IdempotentReplay,
-    IdempotencyConflict
+    IdempotencyConflict,
+    VelocityViolation,
+    DuplicateRejected
 }
