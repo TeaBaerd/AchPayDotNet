@@ -1,5 +1,6 @@
 using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Files;
+using AchPay.Abstractions.Inbound;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
@@ -84,6 +85,7 @@ public static class RepositoryServiceCollectionExtensions
         services.TryAddScoped<IAchVelocityLimitRepository, SqlServerAchVelocityLimitRepository>();
         services.TryAddScoped<IAchFileRepository, SqlServerAchFileRepository>();
         services.TryAddScoped<IAchTransmissionRepository, SqlServerAchTransmissionRepository>();
+        services.TryAddScoped<IAchInboundRepository, SqlServerAchInboundRepository>();
         services.TryAddSingleton<IAzureBlobObjectClient, AzureSdkBlobObjectClient>();
         services.TryAddScoped<IAchFileEncryptedBlobStore>(serviceProvider =>
         {

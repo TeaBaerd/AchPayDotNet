@@ -369,6 +369,118 @@ namespace AchPay.Repository.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AchPay.Repository.Entities.AchComplianceHoldEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("BlocksCredits")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("BlocksDebits")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("HoldType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ReleaseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("ReleasedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SourceNocId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SourceReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceNocId");
+
+                    b.HasIndex("SourceReturnId");
+
+                    b.HasIndex("AccountTokenId", "HoldType")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AchComplianceHold_AccountTokenId_HoldType_Active")
+                        .HasFilter("[RemovedAt] IS NULL AND [Status] = N'ACTIVE'");
+
+                    b.HasIndex("CreatedBy", "AccountTokenId", "Status")
+                        .HasDatabaseName("IX_AchComplianceHold_CreatedBy_AccountTokenId_Status_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchComplianceHold_CreatedBy_CreatedAt_Id_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchComplianceHold", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchComplianceHold_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_BlockFlags", "[BlocksDebits] = 1 OR [BlocksCredits] = 1");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_HoldType", "[HoldType] IN (N'UNAUTHORIZED_RETURN', N'STOP_PAYMENT', N'REINITIATION_BLOCKED', N'NOC_CORRECTION_REQUIRED')");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_ReleasedConsistency", "([Status] = N'RELEASED' AND [ReleasedAt] IS NOT NULL AND [ReleasedBy] IS NOT NULL AND DATEPART(TZOFFSET, [ReleasedAt]) = 0 AND LEN(LTRIM(RTRIM([ReleaseReason]))) > 0) OR ([Status] = N'ACTIVE' AND [ReleasedAt] IS NULL AND [ReleasedBy] IS NULL AND [ReleaseReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_RequiredReasonCode", "LEN(LTRIM(RTRIM([ReasonCode]))) > 0");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
+
+                            t.HasCheckConstraint("CK_AchComplianceHold_Status", "[Status] IN (N'ACTIVE', N'RELEASED')");
+                        });
+                });
+
             modelBuilder.Entity("AchPay.Repository.Entities.AchDispatchRunEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1161,6 +1273,329 @@ namespace AchPay.Repository.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AchPay.Repository.Entities.AchInboundFileEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BatchCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BlockCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("EntryAddendaCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntryHash")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly?>("FileCreationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FileCreationTime")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<string>("FileIdModifier")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("FileType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ImmediateDestination")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("ImmediateOrigin")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("MatchedEntryCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NocCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ReturnCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SettlementCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<long>("TotalCreditCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TotalDebitCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UnmatchedEntryCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy", "ContentSha256")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AchInboundFile_CreatedBy_ContentSha256_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchInboundFile_CreatedBy_CreatedAt_Id_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "Status", "FileType", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchInboundFile_CreatedBy_Status_FileType_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchInboundFile", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchInboundFile_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_ContentSha256", "DATALENGTH([ContentSha256]) = 128 AND [ContentSha256] NOT LIKE N'%[^0-9a-f]%'");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_Counts", "[BatchCount] >= 0 AND [BlockCount] >= 0 AND [EntryAddendaCount] >= 0 AND [TotalDebitCents] >= 0 AND [TotalCreditCents] >= 0 AND [ReturnCount] >= 0 AND [NocCount] >= 0 AND [SettlementCount] >= 0 AND [MatchedEntryCount] >= 0 AND [UnmatchedEntryCount] >= 0");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_EntryHash", "[EntryHash] IS NULL OR (DATALENGTH([EntryHash]) = 20 AND [EntryHash] NOT LIKE N'%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_FileCreationTime", "[FileCreationTime] IS NULL OR (DATALENGTH([FileCreationTime]) = 8 AND [FileCreationTime] NOT LIKE N'%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_FileType", "[FileType] IN (N'RETURN', N'NOC', N'SETTLEMENT', N'MIXED', N'UNKNOWN')");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_ProcessedAtUtc", "DATEPART(TZOFFSET, [ProcessedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
+
+                            t.HasCheckConstraint("CK_AchInboundFile_Status", "[Status] IN (N'PROCESSED', N'FAILED')");
+                        });
+                });
+
+            modelBuilder.Entity("AchPay.Repository.Entities.AchNotificationOfChangeEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AccountTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AchInboundFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("AppliedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ChangeCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateOnly>("ComplianceDeadlineDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CorrectedAccountType")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("CorrectedDataEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<string>("CorrectedRoutingNumber")
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<string>("CorrectedTransactionCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset?>("DismissedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("DismissedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("EncryptionKeyVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("MaskedCorrectedAccountNumber")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("MaskedCorrectedDataSummary")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("NocTraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("OriginalRdfiIdentification")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<string>("OriginalTraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ResolutionNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AchInboundFileId")
+                        .HasDatabaseName("IX_AchNotificationOfChange_AchInboundFileId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("AchPaymentId")
+                        .HasDatabaseName("IX_AchNotificationOfChange_AchPaymentId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("AccountTokenId", "Status")
+                        .HasDatabaseName("IX_AchNotificationOfChange_AccountTokenId_Status_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchNotificationOfChange_CreatedBy_CreatedAt_Id_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchNotificationOfChange", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_ChangeCode", "DATALENGTH([ChangeCode]) = 6 AND [ChangeCode] LIKE N'C[0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_CorrectedAccountType", "[CorrectedAccountType] IS NULL OR [CorrectedAccountType] IN (N'CHECKING', N'SAVINGS')");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_CorrectedRouting", "[CorrectedRoutingNumber] IS NULL OR (DATALENGTH([CorrectedRoutingNumber]) = 18 AND [CorrectedRoutingNumber] NOT LIKE N'%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_MatchStatus", "[MatchStatus] IN (N'MATCHED', N'UNMATCHED', N'INVALID_PAYMENT_STATE', N'ALREADY_PROCESSED')");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_OriginalRdfi", "DATALENGTH([OriginalRdfiIdentification]) = 16 AND [OriginalRdfiIdentification] NOT LIKE N'%[^0-9]%'");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_RequiredEncryption", "LEN(LTRIM(RTRIM([CorrectedDataEncrypted]))) > 0 AND LEN(LTRIM(RTRIM([EncryptionKeyVersion]))) > 0 AND LEN(LTRIM(RTRIM([MaskedCorrectedDataSummary]))) > 0");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_Status", "[Status] IN (N'PENDING', N'APPLIED', N'DISMISSED')");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_StatusConsistency", "([Status] = N'PENDING' AND [AppliedAt] IS NULL AND [AppliedBy] IS NULL AND [DismissedAt] IS NULL AND [DismissedBy] IS NULL) OR ([Status] = N'APPLIED' AND [AppliedAt] IS NOT NULL AND [AppliedBy] IS NOT NULL AND DATEPART(TZOFFSET, [AppliedAt]) = 0 AND [DismissedAt] IS NULL AND [DismissedBy] IS NULL) OR ([Status] = N'DISMISSED' AND [DismissedAt] IS NOT NULL AND [DismissedBy] IS NOT NULL AND DATEPART(TZOFFSET, [DismissedAt]) = 0 AND [AppliedAt] IS NULL AND [AppliedBy] IS NULL)");
+
+                            t.HasCheckConstraint("CK_AchNotificationOfChange_TraceNumbers", "DATALENGTH([OriginalTraceNumber]) = 30 AND [OriginalTraceNumber] NOT LIKE N'%[^0-9]%' AND DATALENGTH([NocTraceNumber]) = 30 AND [NocTraceNumber] NOT LIKE N'%[^0-9]%'");
+                        });
+                });
+
             modelBuilder.Entity("AchPay.Repository.Entities.AchOutboxEventEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1619,6 +2054,285 @@ namespace AchPay.Repository.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AchPay.Repository.Entities.AchReturnEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AccountTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchGeneratedFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AchInboundFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AddendaInformation")
+                        .HasMaxLength(44)
+                        .HasColumnType("nvarchar(44)");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateOnly?>("DateOfDeath")
+                        .HasColumnType("date");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("OriginalRdfiIdentification")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<string>("OriginalTraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("PaymentDirection")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ResolutionNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("ResolvedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ReturnCategory")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ReturnReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("ReturnTraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountTokenId");
+
+                    b.HasIndex("AchBatchId");
+
+                    b.HasIndex("AchGeneratedFileId");
+
+                    b.HasIndex("AchInboundFileId")
+                        .HasDatabaseName("IX_AchReturn_AchInboundFileId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("AchPaymentId")
+                        .HasDatabaseName("IX_AchReturn_AchPaymentId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("OriginalTraceNumber")
+                        .HasDatabaseName("IX_AchReturn_OriginalTraceNumber_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchReturn_CreatedBy_CreatedAt_Id_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("CreatedBy", "PaymentDirection", "MatchStatus", "CreatedAt")
+                        .HasDatabaseName("IX_AchReturn_CreatedBy_Direction_Match_CreatedAt_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchReturn", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchReturn_AmountCents", "[AmountCents] BETWEEN 0 AND 9999999999");
+
+                            t.HasCheckConstraint("CK_AchReturn_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchReturn_Category", "[ReturnCategory] IN (N'UNAUTHORIZED', N'ADMINISTRATIVE', N'OTHER')");
+
+                            t.HasCheckConstraint("CK_AchReturn_MatchStatus", "[MatchStatus] IN (N'MATCHED', N'UNMATCHED', N'INVALID_PAYMENT_STATE', N'ALREADY_PROCESSED')");
+
+                            t.HasCheckConstraint("CK_AchReturn_OriginalRdfi", "DATALENGTH([OriginalRdfiIdentification]) = 16 AND [OriginalRdfiIdentification] NOT LIKE N'%[^0-9]%'");
+
+                            t.HasCheckConstraint("CK_AchReturn_PaymentDirection", "[PaymentDirection] IN (N'DEBIT', N'CREDIT')");
+
+                            t.HasCheckConstraint("CK_AchReturn_ReasonCode", "DATALENGTH([ReturnReasonCode]) = 6 AND [ReturnReasonCode] LIKE N'R[0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_AchReturn_ResolvedConsistency", "([Status] = N'RESOLVED' AND [ResolvedAt] IS NOT NULL AND [ResolvedBy] IS NOT NULL AND DATEPART(TZOFFSET, [ResolvedAt]) = 0) OR ([Status] = N'OPEN' AND [ResolvedAt] IS NULL AND [ResolvedBy] IS NULL)");
+
+                            t.HasCheckConstraint("CK_AchReturn_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
+
+                            t.HasCheckConstraint("CK_AchReturn_Status", "[Status] IN (N'OPEN', N'RESOLVED')");
+
+                            t.HasCheckConstraint("CK_AchReturn_TraceNumbers", "DATALENGTH([OriginalTraceNumber]) = 30 AND [OriginalTraceNumber] NOT LIKE N'%[^0-9]%' AND DATALENGTH([ReturnTraceNumber]) = 30 AND [ReturnTraceNumber] NOT LIKE N'%[^0-9]%'");
+                        });
+                });
+
+            modelBuilder.Entity("AchPay.Repository.Entities.AchSettlementEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchGeneratedFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchInboundFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AchPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("OdfiReferenceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("SettlementDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TraceNumber")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AchBatchId")
+                        .HasDatabaseName("IX_AchSettlement_AchBatchId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("AchGeneratedFileId");
+
+                    b.HasIndex("AchInboundFileId")
+                        .HasDatabaseName("IX_AchSettlement_AchInboundFileId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.HasIndex("AchPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AchSettlement_AchPaymentId_Matched_Active")
+                        .HasFilter("[RemovedAt] IS NULL AND [MatchStatus] = N'MATCHED' AND [AchPaymentId] IS NOT NULL");
+
+                    b.HasIndex("CreatedBy", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_AchSettlement_CreatedBy_CreatedAt_Id_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchSettlement", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchSettlement_AmountCents", "[AmountCents] BETWEEN 0 AND 9999999999");
+
+                            t.HasCheckConstraint("CK_AchSettlement_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchSettlement_MatchStatus", "[MatchStatus] IN (N'MATCHED', N'UNMATCHED', N'INVALID_PAYMENT_STATE', N'ALREADY_PROCESSED')");
+
+                            t.HasCheckConstraint("CK_AchSettlement_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
+
+                            t.HasCheckConstraint("CK_AchSettlement_Source", "[Source] IN (N'INBOUND_FILE', N'MANUAL_CONFIRMATION')");
+
+                            t.HasCheckConstraint("CK_AchSettlement_SourceConsistency", "([Source] <> N'INBOUND_FILE') OR ([AchInboundFileId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AchSettlement_TraceNumber", "DATALENGTH([TraceNumber]) = 30 AND [TraceNumber] NOT LIKE N'%[^0-9]%'");
+                        });
+                });
+
             modelBuilder.Entity("AchPay.Repository.Entities.AchTransmittedFileArchiveEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1850,6 +2564,28 @@ namespace AchPay.Repository.Migrations
                         .HasConstraintName("FK_AchBatchHeaderTemplate_AchFileHeaderTemplate");
                 });
 
+            modelBuilder.Entity("AchPay.Repository.Entities.AchComplianceHoldEntity", b =>
+                {
+                    b.HasOne("AchPay.Repository.Entities.AchAccountTokenEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AccountTokenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AchComplianceHold_AchAccountToken");
+
+                    b.HasOne("AchPay.Repository.Entities.AchNotificationOfChangeEntity", null)
+                        .WithMany()
+                        .HasForeignKey("SourceNocId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchComplianceHold_AchNotificationOfChange");
+
+                    b.HasOne("AchPay.Repository.Entities.AchReturnEntity", null)
+                        .WithMany()
+                        .HasForeignKey("SourceReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchComplianceHold_AchReturn");
+                });
+
             modelBuilder.Entity("AchPay.Repository.Entities.AchFileTraceMappingEntity", b =>
                 {
                     b.HasOne("AchPay.Repository.Entities.AchBatchEntity", null)
@@ -1900,6 +2636,28 @@ namespace AchPay.Repository.Migrations
                         .HasConstraintName("FK_AchGeneratedFile_AchFileHeaderTemplate");
                 });
 
+            modelBuilder.Entity("AchPay.Repository.Entities.AchNotificationOfChangeEntity", b =>
+                {
+                    b.HasOne("AchPay.Repository.Entities.AchAccountTokenEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AccountTokenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchNotificationOfChange_AchAccountToken");
+
+                    b.HasOne("AchPay.Repository.Entities.AchInboundFileEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchInboundFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AchNotificationOfChange_AchInboundFile");
+
+                    b.HasOne("AchPay.Repository.Entities.AchPaymentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchNotificationOfChange_AchPayment");
+                });
+
             modelBuilder.Entity("AchPay.Repository.Entities.AchPaymentAddendaEntity", b =>
                 {
                     b.HasOne("AchPay.Repository.Entities.AchPaymentEntity", null)
@@ -1947,6 +2705,67 @@ namespace AchPay.Repository.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_AchPaymentStateHistory_AchPayment");
+                });
+
+            modelBuilder.Entity("AchPay.Repository.Entities.AchReturnEntity", b =>
+                {
+                    b.HasOne("AchPay.Repository.Entities.AchAccountTokenEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AccountTokenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchReturn_AchAccountToken");
+
+                    b.HasOne("AchPay.Repository.Entities.AchBatchEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchReturn_AchBatch");
+
+                    b.HasOne("AchPay.Repository.Entities.AchGeneratedFileEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchGeneratedFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchReturn_AchGeneratedFile");
+
+                    b.HasOne("AchPay.Repository.Entities.AchInboundFileEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchInboundFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AchReturn_AchInboundFile");
+
+                    b.HasOne("AchPay.Repository.Entities.AchPaymentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchReturn_AchPayment");
+                });
+
+            modelBuilder.Entity("AchPay.Repository.Entities.AchSettlementEntity", b =>
+                {
+                    b.HasOne("AchPay.Repository.Entities.AchBatchEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchSettlement_AchBatch");
+
+                    b.HasOne("AchPay.Repository.Entities.AchGeneratedFileEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchGeneratedFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchSettlement_AchGeneratedFile");
+
+                    b.HasOne("AchPay.Repository.Entities.AchInboundFileEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchInboundFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchSettlement_AchInboundFile");
+
+                    b.HasOne("AchPay.Repository.Entities.AchPaymentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AchPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AchSettlement_AchPayment");
                 });
 
             modelBuilder.Entity("AchPay.Repository.Entities.AchTransmittedFileArchiveEntity", b =>

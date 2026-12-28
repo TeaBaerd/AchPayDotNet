@@ -125,6 +125,18 @@ internal sealed class AchBatchEntity : AuditableEntity
         MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
     }
 
+    public void MarkSettled(DateTimeOffset utcNow, string actor)
+    {
+        EnsureNotRemoved();
+        if (!string.Equals(Status, AchBatchStatusValues.Transmitted, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Only TRANSMITTED batches can transition to SETTLED.");
+        }
+
+        Status = AchBatchStatusValues.Settled;
+        MarkUpdated(actor, EnsureUtc(utcNow, nameof(utcNow)));
+    }
+
     public void MarkFailed(DateTimeOffset utcNow, string actor)
     {
         EnsureNotRemoved();

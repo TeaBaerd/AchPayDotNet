@@ -60,6 +60,18 @@ internal static class PersistenceConstants
     public const int MaxAcknowledgmentCodeLength = 32;
     public const int MaxErrorCodeLength = 64;
     public const int MaxErrorMessageLength = 500;
+    public const int ReturnReasonCodeLength = 3;
+    public const int NocChangeCodeLength = 3;
+    public const int MaxAddendaInformationLength = 44;
+    public const int MaxEncryptedNocCorrectedDataLength = 1024;
+    public const int MaxMaskedAccountNumberLength = 24;
+    public const int MaxMaskedCorrectedDataSummaryLength = 200;
+    public const int MaxResolutionNotesLength = 500;
+    public const int MaxInboundFileTypeLength = 32;
+    public const int MaxInboundMatchStatusLength = 32;
+    public const int MaxReturnCategoryLength = 32;
+    public const int MaxHoldTypeLength = 32;
+    public const int MaxSettlementSourceLength = 32;
     public const string PaymentIdempotencyUniqueIndexName = "UQ_AchPayment_CreatedBy_IdempotencyKey_Active";
     public const string VelocityLimitClientIdUniqueIndexName = "UQ_AchVelocityLimit_ClientId_Active";
     public const string FileModifierUniqueIndexName = "UQ_AchGeneratedFile_Template_CreationDate_Modifier";
@@ -69,4 +81,7 @@ internal static class PersistenceConstants
     public const string TransmissionAttemptUniqueIndexName = "UQ_AchFileTransmission_FileId_AttemptNumber_Active";
     public const string TransmissionInProgressUniqueIndexName = "UQ_AchFileTransmission_FileId_InProgress_Active";
     public const string ArchiveTransmissionUniqueIndexName = "UQ_AchTransmittedFileArchive_TransmissionId_Active";
+    public const string InboundFileContentSha256UniqueIndexName = "UQ_AchInboundFile_CreatedBy_ContentSha256_Active";
+    public const string SettlementMatchedPaymentUniqueIndexName = "UQ_AchSettlement_AchPaymentId_Matched_Active";
+    public const string ComplianceHoldActiveUniqueIndexName = "UQ_AchComplianceHold_AccountTokenId_HoldType_Active";
 }

@@ -80,6 +80,70 @@ internal sealed class AchAccountTokenEntity : AuditableEntity
         MarkUpdated(updatedBy, utcNow);
     }
 
+    public void ApplyNocCorrection(
+        string? accountNumberEncrypted,
+        string? encryptionKeyVersion,
+        string? accountNumberLastFour,
+        string? routingNumber,
+        string? accountType,
+        string? accountHolderName,
+        DateTimeOffset utcNow,
+        string updatedBy)
+    {
+        EnsureNotRemoved();
+
+        bool hasEncrypted = accountNumberEncrypted is not null;
+        bool hasKeyVersion = encryptionKeyVersion is not null;
+        bool hasLastFour = accountNumberLastFour is not null;
+        if (hasEncrypted || hasKeyVersion || hasLastFour)
+        {
+            if (!hasEncrypted || !hasKeyVersion || !hasLastFour)
+            {
+                throw new ArgumentException("Encrypted account number, key version, and last four digits must all be provided together.");
+            }
+
+            AccountNumberEncrypted = NormalizeRequiredText(
+                accountNumberEncrypted!,
+                PersistenceConstants.MaxEncryptedAccountNumberLength,
+                nameof(accountNumberEncrypted));
+            EncryptionKeyVersion = NormalizeRequiredText(
+                encryptionKeyVersion!,
+                PersistenceConstants.MaxEncryptionKeyVersionLength,
+                nameof(encryptionKeyVersion));
+            AccountNumberLastFour = ValidateFixedOrBounded(
+                accountNumberLastFour!,
+                1,
+                PersistenceConstants.MaxAccountNumberLastFourLength,
+                nameof(accountNumberLastFour));
+        }
+
+        if (routingNumber is not null)
+        {
+            RoutingNumber = ValidateExactLength(
+                routingNumber,
+                PersistenceConstants.RoutingNumberLength,
+                nameof(routingNumber));
+        }
+
+        if (accountType is not null)
+        {
+            AccountType = NormalizeRequiredText(
+                accountType,
+                PersistenceConstants.MaxAccountTypeLength,
+                nameof(accountType));
+        }
+
+        if (accountHolderName is not null)
+        {
+            AccountHolderName = NormalizeRequiredText(
+                accountHolderName,
+                PersistenceConstants.MaxAccountHolderNameLength,
+                nameof(accountHolderName));
+        }
+
+        MarkUpdated(updatedBy, utcNow);
+    }
+
     private static string ValidateFixedOrBounded(string value, int minLength, int maxLength, string paramName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, paramName);
