@@ -370,6 +370,8 @@ public sealed class AchVelocityLimitAndPreBatchValidationTests
 
         public Task<AccountTokenEncryptedRecord?> FindEncryptedAsync(Guid accountTokenId, string clientId, CancellationToken cancellationToken = default)
             => Task.FromResult<AccountTokenEncryptedRecord?>(null);
+        public Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(IReadOnlyCollection<Guid> accountTokenIds, string clientId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>>(new Dictionary<Guid, AccountTokenEncryptedRecord>());
         public Task<bool> TrySoftDeleteBulkAsync(IReadOnlyList<Guid> accountTokenIds, string clientId, DateTimeOffset removedAtUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(false);
         public Task<IReadOnlyList<AccountTokenEncryptedRecord>> GetTokensNotEncryptedWithKeyVersionAsync(string activeKeyVersion, int batchSize, CancellationToken cancellationToken = default)

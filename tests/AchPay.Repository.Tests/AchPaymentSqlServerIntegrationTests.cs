@@ -1,4 +1,5 @@
 using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Outbox;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
@@ -298,16 +299,41 @@ public sealed class AchPaymentSqlServerIntegrationTests
             addendaCount: 0);
         await repo.CreateAtomicWithOutboxAsync(lifecycleCmd);
 
+        Guid fileId = Guid.NewGuid();
+        Guid batchId = Guid.NewGuid();
+        using (AsyncServiceScope linkScope = provider.CreateAsyncScope())
+        {
+            AchPayDbContext db = linkScope.ServiceProvider.GetRequiredService<AchPayDbContext>();
+            AchBatchHeaderTemplateEntity batchTpl = await db.BatchHeaderTemplates.SingleAsync(t => t.Id == batchTemplateId);
+            db.GeneratedFiles.Add(AchGeneratedFileEntity.Create(new AchGeneratedFileRecord(
+                fileId, batchTpl.AchFileHeaderTemplateId, "life.ach", " 021000021", "0123456789", "DEST", "ORIG", null,
+                new DateOnly(2026, 12, 27), "1600", "A", 1, 1, 2, "0004200004", 200, 0, 10,
+                AchFileStatus.Generated, "SqlServer", $"sql://{fileId:D}", "v1", new string('a', 64), 949,
+                BaseTime, BaseTime, "client-life", BaseTime, "client-life")));
+            db.Batches.Add(AchBatchEntity.Create(new AchBatchRecord(
+                batchId, fileId, batchTemplateId, 1, "200", "ACME CORP", null, "0001234567", "PPD", "PAYROLL", null,
+                new DateOnly(2026, 12, 29), "00123456", 2, 2, "0004200004", 200, 0,
+                AchBatchStatus.FileGenerated, BaseTime, "client-life", BaseTime, "client-life")));
+
+            AchPaymentEntity entity = await db.Payments.AsTracking().SingleAsync(p => p.Id == lifecycleCmd.Payment.Id);
+            (int batchedSeq, int fileGenSeq) = entity.MarkBatchedAndFileGenerated(batchId, fileId, "001234560000001", BaseTime.AddMinutes(1), "system");
+            db.PaymentStateHistory.Add(AchPaymentStateHistoryEntity.Create(
+                Guid.NewGuid(), entity.Id, batchedSeq, AchPaymentStatusValues.Pending, AchPaymentStatusValues.Batched,
+                "Step 1", BaseTime.AddMinutes(1), "system", "system"));
+            db.PaymentStateHistory.Add(AchPaymentStateHistoryEntity.Create(
+                Guid.NewGuid(), entity.Id, fileGenSeq, AchPaymentStatusValues.Batched, AchPaymentStatusValues.FileGenerated,
+                "Step 2", BaseTime.AddMinutes(2), "system", "system"));
+            await db.SaveChangesAsync();
+        }
+
         AchPaymentStatus[] path =
         [
-            AchPaymentStatus.Batched,
-            AchPaymentStatus.FileGenerated,
             AchPaymentStatus.Transmitted,
             AchPaymentStatus.Settled,
             AchPaymentStatus.Returned
         ];
 
-        AchPaymentStatus current = AchPaymentStatus.Pending;
+        AchPaymentStatus current = AchPaymentStatus.FileGenerated;
         for (int i = 0; i < path.Length; i++)
         {
             AchPaymentTransitionResult tr = await repo.TryTransitionStatusAsync(
@@ -317,8 +343,8 @@ public sealed class AchPaymentSqlServerIntegrationTests
                     current,
                     path[i],
                     "system",
-                    BaseTime.AddMinutes(i + 1),
-                    $"Step {i + 1}",
+                    BaseTime.AddMinutes(i + 3),
+                    $"Step {i + 3}",
                     OutboxEvent: null));
             Assert.Equal(AchPaymentTransitionOutcome.Transitioned, tr.Outcome);
             current = path[i];
@@ -330,7 +356,7 @@ public sealed class AchPaymentSqlServerIntegrationTests
         Assert.Equal(Enumerable.Range(1, 6), history.Select(h => h.SequenceNumber));
         Assert.Equal(AchPaymentStatus.Returned, history[^1].ToStatus);
 
-        // Concurrent cancel vs batch race on a PENDING payment.
+        // Concurrent cancel vs batch/file-generation race on a PENDING payment.
         NewAchPaymentCommand raceCmd = BuildCommand(
             "idem-cancel-race",
             new string('1', 64),
@@ -370,16 +396,29 @@ public sealed class AchPaymentSqlServerIntegrationTests
         {
             await using ServiceProvider p = SqlServerTestFixture.BuildServiceProvider(connectionString);
             await using AsyncServiceScope s = p.CreateAsyncScope();
-            IAchPaymentRepository r = s.ServiceProvider.GetRequiredService<IAchPaymentRepository>();
-            return await r.TryTransitionStatusAsync(new AchPaymentTransitionRequest(
-                raceCmd.Payment.Id,
-                RequiredClientId: null,
-                AchPaymentStatus.Pending,
-                AchPaymentStatus.Batched,
-                "batcher",
-                BaseTime.AddMinutes(11),
-                "Batched",
-                OutboxEvent: null));
+            AchPayDbContext db = s.ServiceProvider.GetRequiredService<AchPayDbContext>();
+            AchPaymentEntity entity = await db.Payments.AsTracking().SingleAsync(pay => pay.Id == raceCmd.Payment.Id);
+            if (!string.Equals(entity.Status, AchPaymentStatusValues.Pending, StringComparison.Ordinal))
+            {
+                return new AchPaymentTransitionResult(AchPaymentTransitionOutcome.StatusMismatch, null, AchPaymentStatusValues.FromStorageValue(entity.Status));
+            }
+
+            (int bSeq, int fSeq) = entity.MarkBatchedAndFileGenerated(batchId, fileId, "001234560000002", BaseTime.AddMinutes(11), "batcher");
+            db.PaymentStateHistory.Add(AchPaymentStateHistoryEntity.Create(
+                Guid.NewGuid(), entity.Id, bSeq, AchPaymentStatusValues.Pending, AchPaymentStatusValues.Batched,
+                "Batched", BaseTime.AddMinutes(11), "batcher", "batcher"));
+            db.PaymentStateHistory.Add(AchPaymentStateHistoryEntity.Create(
+                Guid.NewGuid(), entity.Id, fSeq, AchPaymentStatusValues.Batched, AchPaymentStatusValues.FileGenerated,
+                "File generated", BaseTime.AddMinutes(11), "batcher", "batcher"));
+            try
+            {
+                await db.SaveChangesAsync();
+                return new AchPaymentTransitionResult(AchPaymentTransitionOutcome.Transitioned, null, AchPaymentStatus.FileGenerated);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new AchPaymentTransitionResult(AchPaymentTransitionOutcome.ConcurrencyConflict, null, null);
+            }
         });
 
         AchPaymentTransitionResult[] raceResults = await Task.WhenAll(cancelTask, batchTask);
@@ -388,7 +427,8 @@ public sealed class AchPaymentSqlServerIntegrationTests
 
         IReadOnlyList<AchPaymentStateHistoryRecord>? raceHistory = await repo.GetHistoryAsync(raceCmd.Payment.Id, "client-life");
         Assert.NotNull(raceHistory);
-        Assert.Equal(2, raceHistory.Count);
+        int expectedHistoryCount = raceResults[0].Outcome == AchPaymentTransitionOutcome.Transitioned ? 2 : 3;
+        Assert.Equal(expectedHistoryCount, raceHistory.Count);
     }
 
     [Fact]

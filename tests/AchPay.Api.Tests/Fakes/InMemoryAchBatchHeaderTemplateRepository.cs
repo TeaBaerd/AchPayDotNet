@@ -73,5 +73,33 @@ internal sealed class InMemoryAchBatchHeaderTemplateRepository : IAchBatchHeader
         return Task.FromResult(true);
     }
 
+    internal IReadOnlySet<Guid> GetActiveIdsForFileHeaderTemplate(Guid fileHeaderTemplateId, string clientId)
+    {
+        return _records.Values
+            .Where(s => !s.IsRemoved
+                && s.Record.AchFileHeaderTemplateId == fileHeaderTemplateId
+                && string.Equals(s.Record.CreatedBy, clientId, StringComparison.Ordinal))
+            .Select(s => s.Record.Id)
+            .ToHashSet();
+    }
+
+    internal IReadOnlyDictionary<Guid, AchBatchHeaderTemplateRecord> GetActiveByIdsForClient(
+        IReadOnlyCollection<Guid> templateIds,
+        string clientId)
+    {
+        Dictionary<Guid, AchBatchHeaderTemplateRecord> map = [];
+        foreach (Guid id in templateIds.Distinct())
+        {
+            if (_records.TryGetValue(id, out StoredRecord? stored)
+                && !stored.IsRemoved
+                && string.Equals(stored.Record.CreatedBy, clientId, StringComparison.Ordinal))
+            {
+                map[id] = stored.Record;
+            }
+        }
+
+        return map;
+    }
+
     private sealed record StoredRecord(AchBatchHeaderTemplateRecord Record, bool IsRemoved);
 }

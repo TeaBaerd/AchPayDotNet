@@ -3,6 +3,7 @@ using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Calendar;
 using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Cryptography;
+using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
@@ -37,7 +38,9 @@ public sealed class ArchitectureAndRegistrationTests
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
-                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;"
+                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;",
+                ["Encryption:ActiveKeyVersion"] = "v1",
+                ["Encryption:Keys"] = $"v1:{Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))}"
             })
             .Build();
 
@@ -59,6 +62,8 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchBatchHeaderTemplateRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchPaymentRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileEncryptedBlobStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileRepository>());
     }
 
     [Fact]
@@ -67,7 +72,9 @@ public sealed class ArchitectureAndRegistrationTests
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
-                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;"
+                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;",
+                ["Encryption:ActiveKeyVersion"] = "v1",
+                ["Encryption:Keys"] = $"v1:{Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))}"
             })
             .Build();
 
@@ -84,6 +91,8 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAccountComplianceHoldChecker>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPreBatchValidationService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileContentStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileGenerationService>());
     }
 
     [Fact]

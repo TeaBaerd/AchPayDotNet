@@ -63,6 +63,24 @@ internal sealed class InMemoryAchFileHeaderTemplateRepository : IAchFileHeaderTe
         return Task.FromResult(true);
     }
 
+    internal IReadOnlyDictionary<Guid, AchFileHeaderTemplateRecord> GetActiveByIdsForClient(
+        IReadOnlyCollection<Guid> templateIds,
+        string clientId)
+    {
+        Dictionary<Guid, AchFileHeaderTemplateRecord> map = [];
+        foreach (Guid id in templateIds.Distinct())
+        {
+            if (_records.TryGetValue(id, out StoredRecord? stored)
+                && !stored.IsRemoved
+                && string.Equals(stored.Record.CreatedBy, clientId, StringComparison.Ordinal))
+            {
+                map[id] = stored.Record;
+            }
+        }
+
+        return map;
+    }
+
     internal static PagedResult<T> Paginate<T>(
         IEnumerable<T> source,
         PageRequest request,

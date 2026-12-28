@@ -282,6 +282,34 @@ public sealed class AccountTokenServiceTests
                 rec.CreatedBy));
         }
 
+        public Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(
+            IReadOnlyCollection<Guid> accountTokenIds,
+            string clientId,
+            CancellationToken cancellationToken = default)
+        {
+            Dictionary<Guid, AccountTokenEncryptedRecord> map = [];
+            foreach (Guid id in accountTokenIds.Distinct())
+            {
+                if (!DeletedIds.Contains(id)
+                    && Records.TryGetValue(id, out NewAccountTokenRecord? rec)
+                    && string.Equals(rec.CreatedBy, clientId, StringComparison.Ordinal))
+                {
+                    map[id] = new AccountTokenEncryptedRecord(
+                        rec.Id,
+                        rec.AccountNumberEncrypted,
+                        rec.EncryptionKeyVersion,
+                        rec.AccountNumberLastFour,
+                        rec.RoutingNumber,
+                        rec.AccountType,
+                        rec.AccountHolderName,
+                        rec.CreatedAtUtc,
+                        rec.CreatedBy);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>>(map);
+        }
+
         public Task<bool> TrySoftDeleteBulkAsync(IReadOnlyList<Guid> accountTokenIds, string clientId, DateTimeOffset removedAtUtc, CancellationToken cancellationToken = default)
         {
             Guid[] distinct = accountTokenIds.Distinct().ToArray();

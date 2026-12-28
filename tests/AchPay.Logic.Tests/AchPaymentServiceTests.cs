@@ -504,6 +504,12 @@ public sealed class AchPaymentServiceTests
             return Task.FromResult<AccountTokenEncryptedRecord?>(null);
         }
 
+        public Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(IReadOnlyCollection<Guid> accountTokenIds, string clientId, CancellationToken cancellationToken = default)
+        {
+            FindEncryptedCalled = true;
+            return Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>>(new Dictionary<Guid, AccountTokenEncryptedRecord>());
+        }
+
         public Task<bool> TrySoftDeleteBulkAsync(IReadOnlyList<Guid> accountTokenIds, string clientId, DateTimeOffset removedAtUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(false);
 

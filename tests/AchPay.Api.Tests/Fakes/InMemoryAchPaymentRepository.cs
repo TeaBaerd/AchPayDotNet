@@ -352,7 +352,10 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
                     p.UpdatedAtUtc,
                     p.UpdatedBy,
                     p.DuplicateFlag,
-                    p.DuplicateOfPaymentId))
+                    p.DuplicateOfPaymentId,
+                    p.AchBatchId,
+                    p.AchGeneratedFileId,
+                    p.TraceNumber))
                 .ToList();
 
             bool hasMore = rows.Count > pageRequest.PageSize;
@@ -432,6 +435,88 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
             }
 
             return Task.FromResult(new AchPaymentTransitionResult(AchPaymentTransitionOutcome.Transitioned, updated, request.ToStatus));
+        }
+    }
+
+    internal IReadOnlyList<AchPaymentRecord> GetPendingUnbatchedPayments(
+        string clientId,
+        DateOnly? effectiveEntryDateFilter,
+        bool? sameDayFilter,
+        IReadOnlySet<Guid>? allowedBatchTemplateIds)
+    {
+        lock (_sync)
+        {
+            return _payments.Values
+                .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal)
+                    && p.Status == AchPaymentStatus.Pending
+                    && p.AchBatchId is null
+                    && (!effectiveEntryDateFilter.HasValue || p.EffectiveEntryDate == effectiveEntryDateFilter.Value)
+                    && (!sameDayFilter.HasValue || p.SameDay == sameDayFilter.Value)
+                    && (allowedBatchTemplateIds is null || allowedBatchTemplateIds.Contains(p.AchBatchHeaderTemplateId)))
+                .OrderBy(p => p.CreatedAtUtc)
+                .ThenBy(p => p.Id)
+                .ToArray();
+        }
+    }
+
+    internal void ApplyFileGeneration(
+        string clientId,
+        IReadOnlyList<AchPay.Abstractions.Files.AchFileTraceMappingRecord> mappings,
+        IReadOnlyList<AchOutboxEventDraft> outboxEvents,
+        DateTimeOffset occurredAtUtc)
+    {
+        lock (_sync)
+        {
+            foreach (AchPay.Abstractions.Files.AchFileTraceMappingRecord mapping in mappings)
+            {
+                if (!_payments.TryGetValue(mapping.AchPaymentId, out AchPaymentRecord? existing)
+                    || !string.Equals(existing.CreatedBy, clientId, StringComparison.Ordinal)
+                    || existing.Status != AchPaymentStatus.Pending
+                    || existing.AchBatchId is not null)
+                {
+                    throw new DomainConflictException("One or more payments changed state concurrently during ACH file generation.");
+                }
+            }
+
+            foreach (AchPay.Abstractions.Files.AchFileTraceMappingRecord mapping in mappings)
+            {
+                AchPaymentRecord existing = _payments[mapping.AchPaymentId];
+                int batchedSeq = existing.StateSequence + 1;
+                int fileGenSeq = batchedSeq + 1;
+
+                _payments[mapping.AchPaymentId] = existing with
+                {
+                    AchBatchId = mapping.AchBatchId,
+                    AchGeneratedFileId = mapping.AchGeneratedFileId,
+                    TraceNumber = mapping.TraceNumber,
+                    Status = AchPaymentStatus.FileGenerated,
+                    StateSequence = fileGenSeq,
+                    UpdatedAtUtc = occurredAtUtc,
+                    UpdatedBy = clientId
+                };
+
+                _history[mapping.AchPaymentId].Add(new AchPaymentStateHistoryRecord(
+                    Guid.NewGuid(),
+                    mapping.AchPaymentId,
+                    batchedSeq,
+                    AchPaymentStatus.Pending,
+                    AchPaymentStatus.Batched,
+                    "Included in ACH batch.",
+                    occurredAtUtc,
+                    clientId));
+
+                _history[mapping.AchPaymentId].Add(new AchPaymentStateHistoryRecord(
+                    Guid.NewGuid(),
+                    mapping.AchPaymentId,
+                    fileGenSeq,
+                    AchPaymentStatus.Batched,
+                    AchPaymentStatus.FileGenerated,
+                    "Generated NACHA file.",
+                    occurredAtUtc,
+                    clientId));
+            }
+
+            _outbox.AddRange(outboxEvents);
         }
     }
 }
