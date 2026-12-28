@@ -21,6 +21,11 @@ public interface IAccountTokenRepository
         string clientId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<Guid, AccountTokenEncryptedRecord>> FindEncryptedByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> TrySoftDeleteBulkAsync(
         IReadOnlyList<Guid> accountTokenIds,
         string clientId,

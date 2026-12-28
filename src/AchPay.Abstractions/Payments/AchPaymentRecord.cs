@@ -26,4 +26,7 @@ public sealed record AchPaymentRecord(
     string UpdatedBy,
     IReadOnlyList<AchPaymentAddendaRecord> Addenda,
     string? DuplicateFlag = null,
-    Guid? DuplicateOfPaymentId = null);
+    Guid? DuplicateOfPaymentId = null,
+    Guid? AchBatchId = null,
+    Guid? AchGeneratedFileId = null,
+    string? TraceNumber = null);

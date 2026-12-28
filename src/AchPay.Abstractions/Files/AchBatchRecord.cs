@@ -1,0 +1,26 @@
+namespace AchPay.Abstractions.Files;
+
+public sealed record AchBatchRecord(
+    Guid Id,
+    Guid AchGeneratedFileId,
+    Guid AchBatchHeaderTemplateId,
+    int BatchNumber,
+    string ServiceClassCode,
+    string CompanyName,
+    string? CompanyDiscretionaryData,
+    string CompanyIdentification,
+    string StandardEntryClassCode,
+    string CompanyEntryDescription,
+    string? CompanyDescriptiveDate,
+    DateOnly EffectiveEntryDate,
+    string OriginatingDfiIdentification,
+    int PaymentCount,
+    int EntryAddendaCount,
+    string EntryHash,
+    long TotalDebitCents,
+    long TotalCreditCents,
+    AchBatchStatus Status,
+    DateTimeOffset CreatedAtUtc,
+    string CreatedBy,
+    DateTimeOffset UpdatedAtUtc,
+    string UpdatedBy);
