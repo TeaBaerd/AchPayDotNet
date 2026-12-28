@@ -28,6 +28,14 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchVelocityLimitEntity> VelocityLimits => Set<AchVelocityLimitEntity>();
 
+    public DbSet<AchGeneratedFileEntity> GeneratedFiles => Set<AchGeneratedFileEntity>();
+
+    public DbSet<AchBatchEntity> Batches => Set<AchBatchEntity>();
+
+    public DbSet<AchFileTraceMappingEntity> FileTraceMappings => Set<AchFileTraceMappingEntity>();
+
+    public DbSet<AchGeneratedFileContentEntity> GeneratedFileContents => Set<AchGeneratedFileContentEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

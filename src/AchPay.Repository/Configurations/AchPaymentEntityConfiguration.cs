@@ -51,6 +51,10 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
         table.HasCheckConstraint(
             "CK_AchPayment_DuplicateConsistency",
             "([DuplicateFlag] IS NULL AND [DuplicateOfPaymentId] IS NULL) OR ([DuplicateFlag] = N'FLAGGED_DUPLICATE' AND [DuplicateOfPaymentId] IS NOT NULL)");
+
+        table.HasCheckConstraint(
+            "CK_AchPayment_BatchLinkConsistency",
+            "([Status] IN (N'PENDING', N'CANCELED') AND [AchBatchId] IS NULL AND [AchGeneratedFileId] IS NULL AND [TraceNumber] IS NULL) OR ([Status] IN (N'BATCHED', N'FILE_GENERATED', N'TRANSMITTED', N'SETTLED', N'RETURNED') AND [AchBatchId] IS NOT NULL AND [AchGeneratedFileId] IS NOT NULL AND [TraceNumber] IS NOT NULL AND DATALENGTH([TraceNumber]) = 30 AND [TraceNumber] NOT LIKE N'%[^0-9]%') OR ([Status] = N'FAILED' AND (([AchBatchId] IS NULL AND [AchGeneratedFileId] IS NULL AND [TraceNumber] IS NULL) OR ([AchBatchId] IS NOT NULL AND [AchGeneratedFileId] IS NOT NULL AND [TraceNumber] IS NOT NULL AND DATALENGTH([TraceNumber]) = 30 AND [TraceNumber] NOT LIKE N'%[^0-9]%')))");
     }
 
     protected override void ConfigureEntity(EntityTypeBuilder<AchPaymentEntity> builder)
@@ -135,6 +139,14 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
 
         builder.Property(e => e.DuplicateOfPaymentId);
 
+        builder.Property(e => e.AchBatchId);
+
+        builder.Property(e => e.AchGeneratedFileId);
+
+        builder.Property(e => e.TraceNumber)
+            .HasColumnType($"nvarchar({PersistenceConstants.TraceNumberLength})")
+            .HasMaxLength(PersistenceConstants.TraceNumberLength);
+
         builder.HasOne<AchBatchHeaderTemplateEntity>()
             .WithMany()
             .HasForeignKey(e => e.AchBatchHeaderTemplateId)
@@ -146,6 +158,18 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
             .HasForeignKey(e => e.AccountTokenId)
             .OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("FK_AchPayment_AchAccountToken");
+
+        builder.HasOne<AchBatchEntity>()
+            .WithMany()
+            .HasForeignKey(e => e.AchBatchId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_AchPayment_AchBatch");
+
+        builder.HasOne<AchGeneratedFileEntity>()
+            .WithMany()
+            .HasForeignKey(e => e.AchGeneratedFileId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_AchPayment_AchGeneratedFile");
 
         builder.HasIndex(e => new { e.CreatedBy, e.IdempotencyKey })
             .HasDatabaseName(PersistenceConstants.PaymentIdempotencyUniqueIndexName)
@@ -170,6 +194,19 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
 
         builder.HasIndex(e => new { e.CreatedBy, e.AccountTokenId, e.EffectiveEntryDate, e.CreatedAt })
             .HasDatabaseName("IX_AchPayment_CreatedBy_AccountTokenId_EffectiveEntryDate_Active")
+            .HasFilter(ActiveFilter);
+
+        builder.HasIndex(e => e.TraceNumber)
+            .HasDatabaseName(PersistenceConstants.PaymentTraceNumberUniqueIndexName)
+            .IsUnique()
+            .HasFilter("[TraceNumber] IS NOT NULL");
+
+        builder.HasIndex(e => e.AchBatchId)
+            .HasDatabaseName("IX_AchPayment_AchBatchId_Active")
+            .HasFilter(ActiveFilter);
+
+        builder.HasIndex(e => e.AchGeneratedFileId)
+            .HasDatabaseName("IX_AchPayment_AchGeneratedFileId_Active")
             .HasFilter(ActiveFilter);
     }
 }
