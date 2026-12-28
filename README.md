@@ -79,6 +79,26 @@ All secrets, keys, and database credentials must be supplied via environment var
 | `FileStorage__AzureBlob__ContainerName` | `ach-generated-files` | Target Azure Blob container name (3–63 lowercase alphanumeric/single-hyphen chars). |
 | `FileStorage__AzureBlob__BlobPrefix` | `ach-files` | Blob path prefix used for `{prefix}/{fileId}.enc` ciphertext envelopes. |
 | `FileStorage__AzureBlob__CreateContainerIfNotExists` | `false` | Creates the Azure Blob container with private access (`PublicAccessType.None`) on first upload when enabled. |
+| `AchTransmission__Transport` | `""` (`LocalMock` in non-Prod) | ODFI transport adapter (`LocalMock`, `BankApi`, or `Sftp`). **Explicit `BankApi` or `Sftp` required in `Production` (`LocalMock` is blocked).** |
+| `AchTransmission__MaxAttempts` | `3` | Maximum transmission attempts per generated ACH file (`1..20`) before cascading `FAILED`. |
+| `AchTransmission__InitialRetryDelaySeconds` | `30` | Initial exponential backoff delay after transient failures. |
+| `AchTransmission__MaxRetryDelaySeconds` | `3600` | Maximum exponential backoff delay between retries. |
+| `AchTransmission__RetryBackoffMultiplier` | `2.0` | Exponential retry backoff multiplier (`1.0..10.0`). |
+| `AchTransmission__LockLeaseSeconds` | `60` | Distributed lock lease duration in seconds (`>= 5`). |
+| `AchTransmission__LockRenewIntervalSeconds` | `20` | Automatic heartbeat renewal interval in seconds (`< LockLeaseSeconds`). |
+| `AchTransmission__StaleTransmissionThresholdSeconds` | `300` | Age after which stuck `IN_PROGRESS`/`TRANSMITTING` work is recovered by the sweeper. |
+| `AchTransmission__StaleDispatchRunThresholdSeconds` | `600` | Age after which stuck `IN_PROGRESS` dispatch runs are marked `FAILED`. |
+| `AchTransmission__EnableBackgroundSchedulers` | `true` | Enables hosted cutoff dispatch, retry processing, ack polling, and stale recovery `BackgroundService` workers. |
+| `AchTransmission__CutoffDispatchLeadMinutes` | `15` | Lead window before each Federal Reserve Same-Day / Standard cutoff time to trigger scheduled dispatch. |
+| `AchTransmission__CutoffDispatchGraceMinutes` | `5` | Grace window after each cutoff time to trigger scheduled dispatch. |
+| `AchTransmission__BankApi__BaseUri` | `""` | ODFI Bank API base URI (HTTPS required; HTTP allowed only for localhost/loopback). |
+| `AchTransmission__BankApi__UploadPath` | `/api/v1/ach-files` | Relative upload path (`POST` with `text/plain; charset=us-ascii`, `Idempotency-Key`, and SHA-256 header). |
+| `AchTransmission__BankApi__AcknowledgmentPathTemplate` | `/api/v1/ach-files/{referenceId}/acknowledgment` | Relative ack polling path template containing `{referenceId}`. |
+| `AchTransmission__BankApi__BearerToken` / `ApiKeyHeaderName` / `ApiKeyValue` | `""` | Optional Bank API credentials (supply via env vars/secret store only). |
+| `AchTransmission__Sftp__Host` / `Port` / `Username` | `""` / `22` / `""` | SFTP server endpoint and account. |
+| `AchTransmission__Sftp__Password` / `PrivateKeyPem` / `PrivateKeyPath` / `PrivateKeyPassphrase` | `""` | SFTP authentication material (at least one method required; never commit secrets). |
+| `AchTransmission__Sftp__ExpectedHostKeySha256` | `""` | **Required** pinned SHA-256 host-key fingerprint (`SHA256:<base64>` or 64-char hex) for strict host-key verification. |
+| `AchTransmission__Sftp__RemoteUploadDirectory` / `RemoteAckDirectory` | `/inbound` / `""` | Upload directory (atomic `.tmp` upload + rename) and optional acknowledgment marker directory (`.ack`/`.rej`). |
 
 ### Persistence & Data Conventions
 
@@ -179,6 +199,26 @@ All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `cl
 - Generated files, batches, and trace mappings are immutable: `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
 - Plaintext NACHA payloads, ciphertext, account numbers, and routing numbers are never returned by REST endpoints or written to logs/outbox payloads.
 
+### ODFI File Transmissions, Archives & Dispatch Runs (`/api/ach-transmissions`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/ach-transmissions/dispatch` | Dispatch eligible `GENERATED` NACHA files using a lease-renewing distributed lock (`AchDistributedLock`). Optional body `{ "allClients", "achFileHeaderTemplateId", "maxFiles" }`; `allClients: true` is gated by `AdminPolicy` (`403` otherwise). Returns `SKIPPED_LOCK_UNAVAILABLE` if another worker holds the lock. |
+| `POST` | `/api/ach-transmissions/files/{fileId}/transmit` | Execute an immediate two-phase transmission for a client-owned `GENERATED` file (commit claim -> ODFI I/O + encrypted archive under AEAD domain `AchTransmittedFileArchive` -> commit final state & zero-PII outbox events). Returns `404` if missing/cross-client, `409` on invalid state or concurrent claim. |
+| `POST` | `/api/ach-transmissions/files/{fileId}/retry` | Retry a client-owned file whose latest attempt is `RETRY_SCHEDULED` (`409` otherwise or if max attempts exhausted). |
+| `POST` | `/api/ach-transmissions/{transmissionId}/acknowledge` | Record an explicit ODFI acknowledgment or rejection (`{ "accepted", "odfiReferenceId", "acknowledgmentCode", "reason" }`) for a `PENDING_ACK` transmission. `accepted: false` cascades `FAILED` to the file, batches, and payments with state history and zero-PII outbox events. |
+| `POST` | `/api/ach-transmissions/{transmissionId}/poll-acknowledgment` | Poll the configured `IOdfiTransport` for asynchronous acknowledgment status on a `PENDING_ACK` transmission and apply `ACKNOWLEDGED`/`REJECTED` transitions (`409` if not `PENDING_ACK` or transport does not support polling). |
+| `GET` | `/api/ach-transmissions` | Keyset-paginated list (`achGeneratedFileId`, `achDispatchRunId`, `status`, `transportType`, `pageSize`, `cursor`, `direction`) of transmission attempts. |
+| `GET` | `/api/ach-transmissions/{transmissionId}` | Retrieve transmission attempt metadata (`404` if missing/cross-client). |
+| `GET` | `/api/ach-transmissions/archives` | Keyset-paginated list (`achGeneratedFileId`, `achFileTransmissionId`, `pageSize`, `cursor`, `direction`) of encrypted transmitted archive metadata (never returns plaintext or ciphertext). |
+| `GET` | `/api/ach-transmissions/archives/{archiveId}` | Retrieve transmitted file archive metadata (`404` if missing/cross-client). |
+| `GET` | `/api/ach-transmissions/dispatch-runs` | Keyset-paginated list (`runType`, `status`, `allClients` gated by `AdminPolicy`, `pageSize`, `cursor`, `direction`) of dispatch run audit records. |
+| `GET` | `/api/ach-transmissions/dispatch-runs/{dispatchRunId}` | Retrieve dispatch run audit metadata (`404` if missing/cross-client). |
+
+- Pluggable `IOdfiTransport` adapters: `LocalMock` (dev/QA only), `BankApi` (typed `IHttpClientFactory`, HTTPS-only except loopback, standard resilience handler), and `Sftp` (`SSH.NET`, atomic `.tmp` upload + rename, strict SHA-256 host-key pinning).
+- Hosted `BackgroundService` workers handle Federal Reserve cutoff dispatch windows, due retry sweeps (exponential backoff), async acknowledgment polling, and stale-`TRANSMITTING` / stale-`IN_PROGRESS` crash recovery using lease-renewing distributed locks.
+- `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+
 ## Database Migrations (`Development`, `QA`, `Production`)
 
 Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/Scripts/`:
@@ -187,6 +227,7 @@ Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/S
 - `0003_AddAchPaymentsAndStateHistory.sql` — `AchPayment`, `AchPaymentAddenda`, `AchPaymentStateHistory`.
 - `0004_AddVelocityLimitsAndPaymentDuplicateFlags.sql` — `AchVelocityLimit` and `AchPayment` duplicate columns/constraints/index.
 - `0005_AddAchFilesBatchesTraceMappingsAndContentStore.sql` — `AchGeneratedFile`, `AchBatch`, `AchFileTraceMapping`, `AchGeneratedFileContent`, and `AchPayment` batch/file/trace link columns/constraints/indexes.
+- `0006_AddOdfiTransmissionArchivesAndDispatchRuns.sql` — `AchDispatchRun`, `AchFileTransmission`, and `AchTransmittedFileArchive` tables, constraints, and filtered indexes.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 

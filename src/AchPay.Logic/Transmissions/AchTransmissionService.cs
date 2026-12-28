@@ -797,11 +797,16 @@ internal sealed partial class AchTransmissionService : IAchTransmissionService, 
         string actor,
         CancellationToken cancellationToken)
     {
+        string fileName = await _transmissionRepository
+            .FindFileNameAsync(existing.AchGeneratedFileId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? $"file-{existing.AchGeneratedFileId:N}.ach";
+
         OdfiAcknowledgmentResponse pollResponse = await _transport.PollAcknowledgmentAsync(
             new OdfiAcknowledgmentPollRequest(
                 existing.AchGeneratedFileId,
                 existing.Id,
-                $"file-{existing.AchGeneratedFileId:N}.ach",
+                fileName,
                 existing.OdfiReferenceId),
             cancellationToken).ConfigureAwait(false);
 
@@ -886,7 +891,28 @@ internal sealed partial class AchTransmissionService : IAchTransmissionService, 
         {
             case OdfiTransmissionOutcome.Accepted:
             {
-                AchOutboxEventDraft fileEvent = new(
+                AchOutboxEventDraft transmittedEvent = new(
+                    Guid.NewGuid(),
+                    file.CreatedBy,
+                    AchOutboxEventTypes.AchFileTransmitted,
+                    AchOutboxAggregateTypes.AchGeneratedFile,
+                    file.Id,
+                    $"file-transmitted:{transmission.Id:D}",
+                    AchTransmissionOutboxPayloadSerializer.SerializeFileTransmissionEvent(
+                        file.Id,
+                        transmission.Id,
+                        file.CreatedBy,
+                        "TRANSMITTED",
+                        transmission.TransportType,
+                        transmission.AttemptNumber,
+                        response.OdfiReferenceId,
+                        response.AcknowledgmentCode,
+                        errorCode: null,
+                        effectiveCompleted),
+                    effectiveCompleted,
+                    actor);
+
+                AchOutboxEventDraft acknowledgedEvent = new(
                     Guid.NewGuid(),
                     file.CreatedBy,
                     AchOutboxEventTypes.AchFileAcknowledged,
@@ -923,7 +949,7 @@ internal sealed partial class AchTransmissionService : IAchTransmissionService, 
                     actor,
                     "Transmitted and acknowledged by ODFI.",
                     archiveRecord,
-                    [fileEvent],
+                    [transmittedEvent, acknowledgedEvent],
                     CreatePaymentEventFactory(transmission.Id, AchOutboxEventTypes.PaymentTransmitted, errorCode: null, actor));
             }
 

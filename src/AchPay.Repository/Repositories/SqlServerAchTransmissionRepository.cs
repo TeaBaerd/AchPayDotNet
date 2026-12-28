@@ -886,6 +886,22 @@ internal sealed class SqlServerAchTransmissionRepository : IAchTransmissionRepos
         return entity?.ToRecord();
     }
 
+    public Task<string?> FindFileNameAsync(
+        Guid fileId,
+        CancellationToken cancellationToken = default)
+    {
+        if (fileId == Guid.Empty)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        return _dbContext.GeneratedFiles
+            .AsNoTracking()
+            .Where(f => f.Id == fileId)
+            .Select(f => (string?)f.FileName)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public Task<PagedResult<AchFileTransmissionRecord>> ListTransmissionsAsync(
         string? requiredClientId,
         AchTransmissionListFilter filter,

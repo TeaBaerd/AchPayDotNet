@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using AchPay.Abstractions.Security;
+using AchPay.Api.BackgroundServices;
 using AchPay.Api.ErrorHandling;
 using AchPay.Api.Middleware;
 using AchPay.Api.Security;
@@ -45,6 +46,10 @@ builder.Services.AddScoped<ICurrentClientAccessor, HttpContextCurrentClientAcces
 builder.Services.AddSingleton<IAuthorizationHandler, ValidClientIdAuthorizationHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AdminPrivilegeAuthorizationHandler>();
 builder.Services.AddHostedService<JwtAuthStartupValidator>();
+builder.Services.AddHostedService<AchCutoffDispatchBackgroundService>();
+builder.Services.AddHostedService<AchRetryProcessingBackgroundService>();
+builder.Services.AddHostedService<AchAcknowledgmentPollBackgroundService>();
+builder.Services.AddHostedService<AchStaleRecoveryBackgroundService>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

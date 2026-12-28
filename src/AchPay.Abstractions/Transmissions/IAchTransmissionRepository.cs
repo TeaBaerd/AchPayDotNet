@@ -91,6 +91,10 @@ public interface IAchTransmissionRepository
         string? requiredClientId,
         CancellationToken cancellationToken = default);
 
+    Task<string?> FindFileNameAsync(
+        Guid fileId,
+        CancellationToken cancellationToken = default);
+
     Task<PagedResult<AchFileTransmissionRecord>> ListTransmissionsAsync(
         string? requiredClientId,
         AchTransmissionListFilter filter,
