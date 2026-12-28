@@ -3,6 +3,7 @@ using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.VelocityLimits;
 using AchPay.Repository.Concurrency;
 using AchPay.Repository.Configuration;
 using AchPay.Repository.HealthChecks;
@@ -74,6 +75,7 @@ public static class RepositoryServiceCollectionExtensions
         services.TryAddScoped<IAchFileHeaderTemplateRepository, SqlServerAchFileHeaderTemplateRepository>();
         services.TryAddScoped<IAchBatchHeaderTemplateRepository, SqlServerAchBatchHeaderTemplateRepository>();
         services.TryAddScoped<IAchPaymentRepository, SqlServerAchPaymentRepository>();
+        services.TryAddScoped<IAchVelocityLimitRepository, SqlServerAchVelocityLimitRepository>();
         services.AddHostedService<PersistenceStartupValidator>();
 
         return services;

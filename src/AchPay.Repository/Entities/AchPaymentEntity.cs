@@ -1,4 +1,5 @@
 using AchPay.Abstractions.Payments;
+using AchPay.Abstractions.VelocityLimits;
 
 namespace AchPay.Repository.Entities;
 
@@ -44,6 +45,10 @@ internal sealed class AchPaymentEntity : AuditableEntity
 
     public string? CancellationReason { get; private set; }
 
+    public string? DuplicateFlag { get; private set; }
+
+    public Guid? DuplicateOfPaymentId { get; private set; }
+
     public static AchPaymentEntity Create(
         Guid id,
         string idempotencyKey,
@@ -61,7 +66,9 @@ internal sealed class AchPaymentEntity : AuditableEntity
         string? discretionaryData,
         int addendaCount,
         DateTimeOffset utcNow,
-        string createdBy)
+        string createdBy,
+        string? duplicateFlag = null,
+        Guid? duplicateOfPaymentId = null)
     {
         if (achBatchHeaderTemplateId == Guid.Empty)
         {
@@ -76,6 +83,18 @@ internal sealed class AchPaymentEntity : AuditableEntity
         if (addendaCount < 0 || addendaCount > AchPaymentLimits.MaxAddendaCount)
         {
             throw new ArgumentOutOfRangeException(nameof(addendaCount), addendaCount, $"Addenda count must be between 0 and {AchPaymentLimits.MaxAddendaCount}.");
+        }
+
+        if ((duplicateFlag is null) != (duplicateOfPaymentId is null))
+        {
+            throw new ArgumentException("DuplicateFlag and DuplicateOfPaymentId must either both be null or both be set.");
+        }
+
+        if (duplicateFlag is not null
+            && (!string.Equals(duplicateFlag, AchVelocityLimitConstants.DuplicateFlagValue, StringComparison.Ordinal)
+                || duplicateOfPaymentId == Guid.Empty))
+        {
+            throw new ArgumentException($"DuplicateFlag must be '{AchVelocityLimitConstants.DuplicateFlagValue}' with a non-empty DuplicateOfPaymentId.");
         }
 
         AchPaymentEntity entity = new()
@@ -122,7 +141,9 @@ internal sealed class AchPaymentEntity : AuditableEntity
             Status = AchPaymentStatusValues.Pending,
             StateSequence = 1,
             CanceledAt = null,
-            CancellationReason = null
+            CancellationReason = null,
+            DuplicateFlag = duplicateFlag,
+            DuplicateOfPaymentId = duplicateOfPaymentId
         };
 
         entity.InitializeAudit(id, createdBy, utcNow);

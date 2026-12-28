@@ -26,6 +26,8 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchPaymentStateHistoryEntity> PaymentStateHistory => Set<AchPaymentStateHistoryEntity>();
 
+    public DbSet<AchVelocityLimitEntity> VelocityLimits => Set<AchVelocityLimitEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
