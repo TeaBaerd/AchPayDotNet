@@ -106,11 +106,26 @@ All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `cl
 
 - Both template resources are immutable after creation: `PUT` and `PATCH` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
 
+### ACH Payments (`/api/ach-payments`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/ach-payments` | Originate an ACH Record Type `6` payment with up to `9,999` ordered Record Type `7` (`05`) addenda. Accepts `Idempotency-Key` header and/or body `idempotencyKey` (must match if both supplied). Returns `201 Created` on initial create, `200 OK` on identical payload replay, and `409 Conflict` on mismatched payload reuse. Derives 2-digit NACHA `transactionCode` (`22`/`23`/`27`/`28`/`32`/`33`/`37`/`38`), validates `amountCents` (`1..9,999,999,999` `LIVE`, `0` `PRENOTE`), and enforces batch template `serviceClassCode` compatibility (`220` credit-only, `225` debit-only, `200` mixed). Uses a single SQL Server transaction with savepoints (`CreateSavepointAsync` / `RollbackToSavepointAsync`) so payment, addenda, initial state history, and the PII-free `PAYMENT_SUBMITTED` outbox event commit atomically. |
+| `GET` | `/api/ach-payments` | Keyset-paginated list (`status`, `paymentDirection`, `entryType`, `achBatchHeaderTemplateId`, `sameDay`, `effectiveEntryDateFrom`, `effectiveEntryDateTo`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned payments. Rejects `accountTokenId` / `account_token_id` in query strings (`422 ACCOUNT_TOKEN_ID_IN_QUERY_NOT_ALLOWED`). |
+| `GET` | `/api/ach-payments/{paymentId}` | Retrieve an active client-owned payment including ordered addenda (`404` otherwise). |
+| `GET` | `/api/ach-payments/{paymentId}/history` | Retrieve the ordered append-only lifecycle state history for a client-owned payment (`404` otherwise). |
+| `POST` | `/api/ach-payments/{paymentId}/cancel` | Cancel a `PENDING` payment with optional `{ "reason": "..." }` body, recording UTC `CanceledAt`, append-only history, and a `PAYMENT_CANCELED` outbox event atomically. Returns `409 Conflict` for non-`PENDING` payments or concurrent state changes. |
+
+- Lifecycle transitions are enforced optimistically via `IAchPaymentStateMachine` (`PENDING` -> `BATCHED` -> `FILE_GENERATED` -> `TRANSMITTED` -> `SETTLED`/`RETURNED`/`FAILED`; `PENDING` -> `CANCELED`; `SETTLED` -> `RETURNED`; `RETURNED`/`CANCELED`/`FAILED` are terminal).
+- `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+- Outbox payloads never include plaintext account numbers, routing numbers, or `accountTokenId`.
+
 ## Database Migrations (`Development`, `QA`, `Production`)
 
 Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/Scripts/`:
 - `0001_InitialPersistenceFoundation.sql` — `SeqAchTraceNumber`, `AchDistributedLock`, `AchOutboxEvent`.
 - `0002_AddAccountTokensAndHeaderTemplates.sql` — `AchAccountToken`, `AchFileHeaderTemplate`, `AchBatchHeaderTemplate`.
+- `0003_AddAchPaymentsAndStateHistory.sql` — `AchPayment`, `AchPaymentAddenda`, `AchPaymentStateHistory`.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 

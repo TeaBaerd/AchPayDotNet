@@ -20,6 +20,12 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchBatchHeaderTemplateEntity> BatchHeaderTemplates => Set<AchBatchHeaderTemplateEntity>();
 
+    public DbSet<AchPaymentEntity> Payments => Set<AchPaymentEntity>();
+
+    public DbSet<AchPaymentAddendaEntity> PaymentAddenda => Set<AchPaymentAddendaEntity>();
+
+    public DbSet<AchPaymentStateHistoryEntity> PaymentStateHistory => Set<AchPaymentStateHistoryEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

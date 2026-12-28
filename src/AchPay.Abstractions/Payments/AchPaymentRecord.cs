@@ -1,0 +1,27 @@
+namespace AchPay.Abstractions.Payments;
+
+public sealed record AchPaymentRecord(
+    Guid Id,
+    string IdempotencyKey,
+    string RequestHash,
+    Guid AchBatchHeaderTemplateId,
+    Guid AccountTokenId,
+    AchPaymentDirection Direction,
+    AchEntryType EntryType,
+    string TransactionCode,
+    long AmountCents,
+    bool SameDay,
+    DateOnly EffectiveEntryDate,
+    string? IndividualIdentificationNumber,
+    string IndividualName,
+    string? DiscretionaryData,
+    int AddendaCount,
+    AchPaymentStatus Status,
+    int StateSequence,
+    DateTimeOffset? CanceledAtUtc,
+    string? CancellationReason,
+    DateTimeOffset CreatedAtUtc,
+    string CreatedBy,
+    DateTimeOffset UpdatedAtUtc,
+    string UpdatedBy,
+    IReadOnlyList<AchPaymentAddendaRecord> Addenda);
