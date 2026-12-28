@@ -588,6 +588,13 @@ namespace AchPay.Repository.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("nvarchar(2)");
 
+                    b.Property<string>("DuplicateFlag")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid?>("DuplicateOfPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("EffectiveEntryDate")
                         .HasColumnType("date");
 
@@ -671,6 +678,10 @@ namespace AchPay.Repository.Migrations
                         .HasDatabaseName("IX_AchPayment_CreatedBy_CreatedAt_Id_Active")
                         .HasFilter("[RemovedAt] IS NULL");
 
+                    b.HasIndex("CreatedBy", "AccountTokenId", "EffectiveEntryDate", "CreatedAt")
+                        .HasDatabaseName("IX_AchPayment_CreatedBy_AccountTokenId_EffectiveEntryDate_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
                     b.HasIndex("CreatedBy", "Status", "EffectiveEntryDate", "CreatedAt", "Id")
                         .HasDatabaseName("IX_AchPayment_CreatedBy_Status_EffectiveEntryDate_Active")
                         .HasFilter("[RemovedAt] IS NULL");
@@ -686,6 +697,8 @@ namespace AchPay.Repository.Migrations
                             t.HasCheckConstraint("CK_AchPayment_CanceledConsistency", "([Status] = N'CANCELED' AND [CanceledAt] IS NOT NULL AND DATEPART(TZOFFSET, [CanceledAt]) = 0) OR ([Status] <> N'CANCELED' AND [CanceledAt] IS NULL)");
 
                             t.HasCheckConstraint("CK_AchPayment_Direction", "[Direction] IN (N'DEBIT', N'CREDIT')");
+
+                            t.HasCheckConstraint("CK_AchPayment_DuplicateConsistency", "([DuplicateFlag] IS NULL AND [DuplicateOfPaymentId] IS NULL) OR ([DuplicateFlag] = N'FLAGGED_DUPLICATE' AND [DuplicateOfPaymentId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_AchPayment_EntryType", "[EntryType] IN (N'LIVE', N'PRENOTE')");
 
@@ -786,6 +799,101 @@ namespace AchPay.Repository.Migrations
                             t.HasCheckConstraint("CK_AchPaymentStateHistory_StatusChanged", "[FromStatus] IS NULL OR [FromStatus] <> [ToStatus]");
 
                             t.HasCheckConstraint("CK_AchPaymentStateHistory_ToStatus", "[ToStatus] IN (N'PENDING', N'BATCHED', N'FILE_GENERATED', N'TRANSMITTED', N'SETTLED', N'RETURNED', N'CANCELED', N'FAILED')");
+                        });
+                });
+
+            modelBuilder.Entity("AchPay.Repository.Entities.AchVelocityLimitEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DuplicateAction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("DuplicateWindowHours")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaxBatchCreditCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MaxBatchDebitCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MaxDailyCreditCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MaxDailyDebitCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MaxDailyPaymentCount")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaxSingleCreditCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MaxSingleDebitCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("RemovedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AchVelocityLimit_ClientId_Active")
+                        .HasFilter("[RemovedAt] IS NULL");
+
+                    b.ToTable("AchVelocityLimit", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_AchVelocityLimit_AuditUtcOffsets", "DATEPART(TZOFFSET, [CreatedAt]) = 0 AND DATEPART(TZOFFSET, [UpdatedAt]) = 0 AND ([RemovedAt] IS NULL OR DATEPART(TZOFFSET, [RemovedAt]) = 0)");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_ClientId", "LEN(LTRIM(RTRIM([ClientId]))) > 0");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_CreditHierarchy", "[MaxSingleCreditCents] > 0 AND [MaxSingleCreditCents] <= [MaxBatchCreditCents] AND [MaxBatchCreditCents] <= [MaxDailyCreditCents]");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_DailyCount", "[MaxDailyPaymentCount] > 0");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_DebitHierarchy", "[MaxSingleDebitCents] > 0 AND [MaxSingleDebitCents] <= [MaxBatchDebitCents] AND [MaxBatchDebitCents] <= [MaxDailyDebitCents]");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_DuplicateAction", "[DuplicateAction] IN (N'REJECT', N'FLAG')");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_DuplicateWindowHours", "[DuplicateWindowHours] BETWEEN 0 AND 720");
+
+                            t.HasCheckConstraint("CK_AchVelocityLimit_SoftDeleteConsistency", "([RemovedAt] IS NULL AND [RemovedBy] IS NULL) OR ([RemovedAt] IS NOT NULL AND [RemovedBy] IS NOT NULL AND LEN(LTRIM(RTRIM([RemovedBy]))) > 0)");
                         });
                 });
 

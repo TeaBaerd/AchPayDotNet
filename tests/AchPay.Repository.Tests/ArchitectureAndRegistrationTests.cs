@@ -1,10 +1,14 @@
 using System.Reflection;
 using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Calendar;
+using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Cryptography;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.Validation;
+using AchPay.Abstractions.VelocityLimits;
 using AchPay.Logic.DependencyInjection;
 using AchPay.Repository.DependencyInjection;
 using AchPay.Repository.Entities;
@@ -54,6 +58,32 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileHeaderTemplateRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchBatchHeaderTemplateRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchPaymentRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitRepository>());
+    }
+
+    [Fact]
+    public void AddAchPayLogic_RegistersBusinessRuleCalendarAndVelocityServices()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["ConnectionStrings:AchPay"] = "Server=localhost;Database=AchPayUnit;Integrated Security=true;TrustServerCertificate=true;"
+            })
+            .Build();
+
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddAchPayRepository(configuration);
+        services.AddAchPayLogic(configuration);
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IFederalReserveBankingCalendar>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<INachaBusinessRulesValidator>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAccountComplianceHoldChecker>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPreBatchValidationService>());
     }
 
     [Fact]

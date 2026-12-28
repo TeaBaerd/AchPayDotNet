@@ -235,6 +235,31 @@ public sealed class AccountTokenServiceTests
                 rec.CreatedAtUtc));
         }
 
+        public Task<IReadOnlyDictionary<Guid, AccountTokenSummary>> FindSummariesByIdsAsync(
+            IReadOnlyCollection<Guid> accountTokenIds,
+            string clientId,
+            CancellationToken cancellationToken = default)
+        {
+            Dictionary<Guid, AccountTokenSummary> map = [];
+            foreach (Guid id in accountTokenIds.Distinct())
+            {
+                if (!DeletedIds.Contains(id)
+                    && Records.TryGetValue(id, out NewAccountTokenRecord? rec)
+                    && string.Equals(rec.CreatedBy, clientId, StringComparison.Ordinal))
+                {
+                    map[id] = new AccountTokenSummary(
+                        rec.Id,
+                        rec.AccountNumberLastFour,
+                        rec.RoutingNumber,
+                        rec.AccountType,
+                        rec.AccountHolderName,
+                        rec.CreatedAtUtc);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenSummary>>(map);
+        }
+
         public Task<AccountTokenEncryptedRecord?> FindEncryptedAsync(Guid accountTokenId, string clientId, CancellationToken cancellationToken = default)
         {
             FindEncryptedCalls++;

@@ -47,6 +47,10 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
         table.HasCheckConstraint(
             "CK_AchPayment_RequiredText",
             "LEN(LTRIM(RTRIM([IdempotencyKey]))) > 0 AND DATALENGTH([RequestHash]) = 128 AND LEN(LTRIM(RTRIM([IndividualName]))) > 0");
+
+        table.HasCheckConstraint(
+            "CK_AchPayment_DuplicateConsistency",
+            "([DuplicateFlag] IS NULL AND [DuplicateOfPaymentId] IS NULL) OR ([DuplicateFlag] = N'FLAGGED_DUPLICATE' AND [DuplicateOfPaymentId] IS NOT NULL)");
     }
 
     protected override void ConfigureEntity(EntityTypeBuilder<AchPaymentEntity> builder)
@@ -125,6 +129,12 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
             .HasColumnType($"nvarchar({PersistenceConstants.MaxCancellationReasonLength})")
             .HasMaxLength(PersistenceConstants.MaxCancellationReasonLength);
 
+        builder.Property(e => e.DuplicateFlag)
+            .HasColumnType($"nvarchar({PersistenceConstants.MaxDuplicateFlagLength})")
+            .HasMaxLength(PersistenceConstants.MaxDuplicateFlagLength);
+
+        builder.Property(e => e.DuplicateOfPaymentId);
+
         builder.HasOne<AchBatchHeaderTemplateEntity>()
             .WithMany()
             .HasForeignKey(e => e.AchBatchHeaderTemplateId)
@@ -156,6 +166,10 @@ internal sealed class AchPaymentEntityConfiguration : AuditableEntityTypeConfigu
 
         builder.HasIndex(e => e.AccountTokenId)
             .HasDatabaseName("IX_AchPayment_AccountTokenId_Active")
+            .HasFilter(ActiveFilter);
+
+        builder.HasIndex(e => new { e.CreatedBy, e.AccountTokenId, e.EffectiveEntryDate, e.CreatedAt })
+            .HasDatabaseName("IX_AchPayment_CreatedBy_AccountTokenId_EffectiveEntryDate_Active")
             .HasFilter(ActiveFilter);
     }
 }

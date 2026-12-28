@@ -52,4 +52,27 @@ public sealed class StartupValidationTests
 
         Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
     }
+
+    [Fact]
+    public void InvalidCalendarConfiguration_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["AchCalendar:SameDayCutoffs:0"] = "15:00",
+            ["AchCalendar:SameDayCutoffs:1"] = "14:00"
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void InvalidVelocityLimitConfiguration_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["AchVelocityLimits:DefaultDuplicateAction"] = "INVALID"
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
 }

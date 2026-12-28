@@ -22,6 +22,7 @@ internal static class AchPaymentOutboxPayloadSerializer
             effectiveEntryDate = payment.EffectiveEntryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             addendaCount = payment.AddendaCount,
             status = "PENDING",
+            duplicateFlag = payment.DuplicateFlag,
             occurredAtUtc = payment.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture)
         };
 

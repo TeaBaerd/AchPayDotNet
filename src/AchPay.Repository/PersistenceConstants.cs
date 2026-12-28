@@ -43,5 +43,8 @@ internal static class PersistenceConstants
     public const int MaxCancellationReasonLength = 256;
     public const int AddendaTypeCodeLength = 2;
     public const int MaxPaymentRelatedInformationLength = 80;
+    public const int MaxDuplicateFlagLength = 32;
+    public const int MaxDuplicateActionLength = 16;
     public const string PaymentIdempotencyUniqueIndexName = "UQ_AchPayment_CreatedBy_IdempotencyKey_Active";
+    public const string VelocityLimitClientIdUniqueIndexName = "UQ_AchVelocityLimit_ClientId_Active";
 }

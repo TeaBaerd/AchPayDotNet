@@ -7,4 +7,5 @@ public sealed record AchPaymentListFilter(
     Guid? AchBatchHeaderTemplateId,
     bool? SameDay,
     DateOnly? EffectiveEntryDateFrom,
-    DateOnly? EffectiveEntryDateTo);
+    DateOnly? EffectiveEntryDateTo,
+    bool? FlaggedDuplicate = null);

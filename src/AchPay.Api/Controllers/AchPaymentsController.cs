@@ -2,6 +2,7 @@ using AchPay.Abstractions.Exceptions;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Security;
+using AchPay.Abstractions.Validation;
 using AchPay.Api.Dtos;
 using AchPay.Api.Pagination;
 using Microsoft.AspNetCore.Mvc;
@@ -17,13 +18,16 @@ public sealed class AchPaymentsController : ControllerBase
     private const string IdempotencyKeyHeaderName = "Idempotency-Key";
 
     private readonly IAchPaymentService _paymentService;
+    private readonly IPreBatchValidationService _validationService;
     private readonly ICurrentClientAccessor _currentClientAccessor;
 
     public AchPaymentsController(
         IAchPaymentService paymentService,
+        IPreBatchValidationService validationService,
         ICurrentClientAccessor currentClientAccessor)
     {
         _paymentService = paymentService ?? throw new ArgumentNullException(nameof(paymentService));
+        _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
         _currentClientAccessor = currentClientAccessor ?? throw new ArgumentNullException(nameof(currentClientAccessor));
     }
 
@@ -88,6 +92,7 @@ public sealed class AchPaymentsController : ControllerBase
         [FromQuery] bool? sameDay,
         [FromQuery] DateOnly? effectiveEntryDateFrom,
         [FromQuery] DateOnly? effectiveEntryDateTo,
+        [FromQuery] bool? flaggedDuplicate,
         [FromQuery] int? pageSize,
         [FromQuery] string? cursor,
         [FromQuery] string? direction,
@@ -117,7 +122,8 @@ public sealed class AchPaymentsController : ControllerBase
             achBatchHeaderTemplateId,
             sameDay,
             effectiveEntryDateFrom,
-            effectiveEntryDateTo);
+            effectiveEntryDateTo,
+            flaggedDuplicate);
 
         PagedResult<AchPaymentSummaryRecord> page = await _paymentService.ListAsync(
             clientId,
@@ -192,6 +198,37 @@ public sealed class AchPaymentsController : ControllerBase
             cancellationToken);
 
         return Ok(MapResponse(canceled));
+    }
+
+    [HttpPost("{paymentId:guid}/validate")]
+    [ProducesResponseType<AchPaymentValidationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AchPaymentValidationResponse>> Validate(
+        Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        string clientId = _currentClientAccessor.GetRequiredClientId();
+        AchPaymentValidationResult result = await _validationService.ValidatePaymentAsync(
+            paymentId,
+            clientId,
+            cancellationToken);
+
+        AchValidationIssueResponse[] violations = result.Violations
+            .Select(static v => new AchValidationIssueResponse(v.Field, v.Code, v.Message))
+            .ToArray();
+        AchValidationIssueResponse[] warnings = result.Warnings
+            .Select(static w => new AchValidationIssueResponse(w.Field, w.Code, w.Message))
+            .ToArray();
+
+        return Ok(new AchPaymentValidationResponse(
+            result.PaymentId,
+            FormatStatus(result.Status),
+            result.Valid,
+            result.EvaluatedAtUtc,
+            violations,
+            warnings));
     }
 
     private string ResolveIdempotencyKey(string? bodyKey)
@@ -329,7 +366,9 @@ public sealed class AchPaymentsController : ControllerBase
             record.CreatedAtUtc,
             record.CreatedBy,
             record.UpdatedAtUtc,
-            record.UpdatedBy);
+            record.UpdatedBy,
+            record.DuplicateFlag,
+            record.DuplicateOfPaymentId);
     }
 
     private static AchPaymentResponse MapResponse(AchPaymentRecord record)
@@ -364,7 +403,9 @@ public sealed class AchPaymentsController : ControllerBase
             record.CreatedBy,
             record.UpdatedAtUtc,
             record.UpdatedBy,
-            addenda);
+            addenda,
+            record.DuplicateFlag,
+            record.DuplicateOfPaymentId);
     }
 
     private static string FormatDirection(AchPaymentDirection direction)

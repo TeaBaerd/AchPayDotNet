@@ -1,11 +1,17 @@
 using AchPay.Abstractions.AccountTokens;
+using AchPay.Abstractions.Calendar;
+using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Exceptions;
 using AchPay.Abstractions.Outbox;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Security;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.Validation;
+using AchPay.Abstractions.VelocityLimits;
 using AchPay.Logic.Validation;
+using AchPay.Logic.VelocityLimits;
+using Microsoft.Extensions.Options;
 
 namespace AchPay.Logic.Payments;
 
@@ -13,21 +19,38 @@ internal sealed class AchPaymentService : IAchPaymentService
 {
     private readonly IAchPaymentRepository _paymentRepository;
     private readonly IAchBatchHeaderTemplateRepository _batchHeaderRepository;
+    private readonly IAchFileHeaderTemplateRepository _fileHeaderRepository;
     private readonly IAccountTokenRepository _accountTokenRepository;
     private readonly IAchPaymentStateMachine _stateMachine;
+    private readonly IFederalReserveBankingCalendar _bankingCalendar;
+    private readonly INachaBusinessRulesValidator _rulesValidator;
+    private readonly IAccountComplianceHoldChecker _complianceHoldChecker;
+    private readonly AchVelocityLimitOptions _velocityLimitOptions;
     private readonly TimeProvider _timeProvider;
 
     public AchPaymentService(
         IAchPaymentRepository paymentRepository,
         IAchBatchHeaderTemplateRepository batchHeaderRepository,
+        IAchFileHeaderTemplateRepository fileHeaderRepository,
         IAccountTokenRepository accountTokenRepository,
         IAchPaymentStateMachine stateMachine,
+        IFederalReserveBankingCalendar bankingCalendar,
+        INachaBusinessRulesValidator rulesValidator,
+        IAccountComplianceHoldChecker complianceHoldChecker,
+        IOptions<AchVelocityLimitOptions> velocityLimitOptions,
         TimeProvider timeProvider)
     {
         _paymentRepository = paymentRepository ?? throw new ArgumentNullException(nameof(paymentRepository));
         _batchHeaderRepository = batchHeaderRepository ?? throw new ArgumentNullException(nameof(batchHeaderRepository));
+        _fileHeaderRepository = fileHeaderRepository ?? throw new ArgumentNullException(nameof(fileHeaderRepository));
         _accountTokenRepository = accountTokenRepository ?? throw new ArgumentNullException(nameof(accountTokenRepository));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
+        _bankingCalendar = bankingCalendar ?? throw new ArgumentNullException(nameof(bankingCalendar));
+        _rulesValidator = rulesValidator ?? throw new ArgumentNullException(nameof(rulesValidator));
+        _complianceHoldChecker = complianceHoldChecker ?? throw new ArgumentNullException(nameof(complianceHoldChecker));
+        ArgumentNullException.ThrowIfNull(velocityLimitOptions);
+        _velocityLimitOptions = velocityLimitOptions.Value;
+        AchVelocityLimitStartupValidator.Validate(_velocityLimitOptions);
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
@@ -119,37 +142,59 @@ internal sealed class AchPaymentService : IAchPaymentService
         string? individualIdNumber = string.IsNullOrEmpty(input.IndividualIdentificationNumber)
             ? null
             : input.IndividualIdentificationNumber;
-        if (individualIdNumber is not null
-            && (individualIdNumber.Length > AchPaymentLimits.MaxIndividualIdentificationNumberLength
-                || !NachaFieldValidator.IsPrintableAscii(individualIdNumber)))
+        if (individualIdNumber is not null)
         {
-            violations.Add(new BusinessRuleViolation(
-                "individualIdentificationNumber",
-                "INVALID_INDIVIDUAL_IDENTIFICATION_NUMBER",
-                $"Individual identification number must be {AchPaymentLimits.MaxIndividualIdentificationNumberLength} printable US-ASCII characters or fewer."));
+            if (individualIdNumber.Length > AchPaymentLimits.MaxIndividualIdentificationNumberLength)
+            {
+                violations.Add(new BusinessRuleViolation(
+                    "individualIdentificationNumber",
+                    "INVALID_INDIVIDUAL_IDENTIFICATION_NUMBER",
+                    $"Individual identification number must be {AchPaymentLimits.MaxIndividualIdentificationNumberLength} printable US-ASCII characters or fewer."));
+            }
+            else if (!NachaFieldValidator.IsPrintableAscii(individualIdNumber))
+            {
+                violations.Add(new BusinessRuleViolation(
+                    "individualIdentificationNumber",
+                    "NON_ASCII_CHARACTER",
+                    "Field 'individualIdentificationNumber' must contain only printable US-ASCII characters (0x20-0x7E)."));
+            }
         }
 
         if (string.IsNullOrWhiteSpace(input.IndividualName)
-            || input.IndividualName.Length > AchPaymentLimits.MaxIndividualNameLength
-            || !NachaFieldValidator.IsPrintableAscii(input.IndividualName))
+            || input.IndividualName.Length > AchPaymentLimits.MaxIndividualNameLength)
         {
             violations.Add(new BusinessRuleViolation(
                 "individualName",
                 "INVALID_INDIVIDUAL_NAME",
                 $"Individual name must be 1 to {AchPaymentLimits.MaxIndividualNameLength} printable US-ASCII characters."));
         }
+        else if (!NachaFieldValidator.IsPrintableAscii(input.IndividualName))
+        {
+            violations.Add(new BusinessRuleViolation(
+                "individualName",
+                "NON_ASCII_CHARACTER",
+                "Field 'individualName' must contain only printable US-ASCII characters (0x20-0x7E)."));
+        }
 
         string? discretionaryData = string.IsNullOrEmpty(input.DiscretionaryData)
             ? null
             : input.DiscretionaryData;
-        if (discretionaryData is not null
-            && (discretionaryData.Length > AchPaymentLimits.MaxDiscretionaryDataLength
-                || !NachaFieldValidator.IsPrintableAscii(discretionaryData)))
+        if (discretionaryData is not null)
         {
-            violations.Add(new BusinessRuleViolation(
-                "discretionaryData",
-                "INVALID_DISCRETIONARY_DATA",
-                $"Discretionary data must be {AchPaymentLimits.MaxDiscretionaryDataLength} printable US-ASCII characters or fewer."));
+            if (discretionaryData.Length > AchPaymentLimits.MaxDiscretionaryDataLength)
+            {
+                violations.Add(new BusinessRuleViolation(
+                    "discretionaryData",
+                    "INVALID_DISCRETIONARY_DATA",
+                    $"Discretionary data must be {AchPaymentLimits.MaxDiscretionaryDataLength} printable US-ASCII characters or fewer."));
+            }
+            else if (!NachaFieldValidator.IsPrintableAscii(discretionaryData))
+            {
+                violations.Add(new BusinessRuleViolation(
+                    "discretionaryData",
+                    "NON_ASCII_CHARACTER",
+                    "Field 'discretionaryData' must contain only printable US-ASCII characters (0x20-0x7E)."));
+            }
         }
 
         List<AchPaymentAddendaRecord> normalizedAddenda = NormalizeAndValidateAddenda(input.Addenda, violations);
@@ -186,22 +231,52 @@ internal sealed class AchPaymentService : IAchPaymentService
             .ConfigureAwait(false)
             ?? throw new ResourceNotFoundException("The referenced batch header template was not found.");
 
+        AchFileHeaderTemplateRecord fileTemplate = await _fileHeaderRepository
+            .FindByIdAsync(batchTemplate.AchFileHeaderTemplateId, clientId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new ResourceNotFoundException("The referenced file header template was not found.");
+
         // Projected summary lookup strictly avoids reading encrypted account columns.
         AccountTokenSummary accountSummary = await _accountTokenRepository
             .FindSummaryAsync(input.AccountTokenId, clientId, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new ResourceNotFoundException("The referenced account token was not found.");
 
-        if (!AchPaymentTransactionCodeResolver.IsCompatibleWithServiceClass(batchTemplate.ServiceClassCode, direction))
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        List<BusinessRuleViolation> ruleViolations = [];
+
+        AddDistinctViolations(ruleViolations, _rulesValidator.ValidateTemplateAsciiAndSec(batchTemplate, fileTemplate));
+
+        AchPaymentValidationCandidate candidate = new(
+            direction,
+            entryType,
+            input.AmountCents,
+            input.SameDay,
+            input.EffectiveEntryDate,
+            individualIdNumber,
+            input.IndividualName,
+            discretionaryData,
+            normalizedAddenda);
+        AddDistinctViolations(ruleViolations, _rulesValidator.ValidatePaymentRules(candidate, batchTemplate));
+
+        AddDistinctViolations(
+            ruleViolations,
+            _bankingCalendar.ValidateEffectiveEntryDate(input.EffectiveEntryDate, input.SameDay, input.AmountCents, now));
+
+        IReadOnlyList<AccountComplianceHoldInfo> holds = await _complianceHoldChecker
+            .GetActiveHoldsAsync(input.AccountTokenId, clientId, cancellationToken)
+            .ConfigureAwait(false);
+        if (PreBatchValidationService.HasBlockingHold(holds, direction))
         {
-            throw new BusinessRuleViolationException(
-                "One or more ACH payment rules were violated.",
-                [
-                    new BusinessRuleViolation(
-                        "direction",
-                        "SERVICE_CLASS_DIRECTION_MISMATCH",
-                        "Payment direction is incompatible with the batch header template service class code.")
-                ]);
+            ruleViolations.Add(new BusinessRuleViolation(
+                "accountTokenId",
+                "ACCOUNT_COMPLIANCE_HOLD",
+                "Account token has an active compliance hold preventing payment origination."));
+        }
+
+        if (ruleViolations.Count > 0)
+        {
+            throw new BusinessRuleViolationException("One or more ACH payment rules were violated.", ruleViolations);
         }
 
         string transactionCode = AchPaymentTransactionCodeResolver.DeriveTransactionCode(
@@ -209,60 +284,126 @@ internal sealed class AchPaymentService : IAchPaymentService
             direction,
             entryType);
 
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        Guid paymentId = Guid.NewGuid();
-
-        AchPaymentRecord payment = new(
-            paymentId,
+        (DateTimeOffset dayStartUtc, DateTimeOffset dayEndUtc) = _bankingCalendar.GetEasternDayUtcBounds(now);
+        AchPaymentOriginationRequest originationRequest = new(
+            clientId,
             idempotencyKey,
             requestHash,
             input.AchBatchHeaderTemplateId,
             input.AccountTokenId,
             direction,
             entryType,
-            transactionCode,
             input.AmountCents,
-            input.SameDay,
             input.EffectiveEntryDate,
-            individualIdNumber,
-            input.IndividualName,
-            discretionaryData,
-            normalizedAddenda.Count,
-            AchPaymentStatus.Pending,
-            StateSequence: 1,
-            CanceledAtUtc: null,
-            CancellationReason: null,
-            CreatedAtUtc: now,
-            CreatedBy: clientId,
-            UpdatedAtUtc: now,
-            UpdatedBy: clientId,
-            Addenda: normalizedAddenda);
-
-        AchPaymentStateHistoryRecord initialHistory = new(
-            Guid.NewGuid(),
-            paymentId,
-            SequenceNumber: 1,
-            FromStatus: null,
-            ToStatus: AchPaymentStatus.Pending,
-            Reason: "Payment originated.",
-            OccurredAtUtc: now,
-            Actor: clientId);
-
-        string outboxPayloadJson = AchPaymentOutboxPayloadSerializer.SerializePaymentSubmitted(payment);
-        AchOutboxEventDraft outboxEvent = new(
-            Guid.NewGuid(),
-            clientId,
-            AchOutboxEventTypes.PaymentSubmitted,
-            AchOutboxAggregateTypes.AchPayment,
-            paymentId,
-            $"payment:{paymentId:D}:submitted",
-            outboxPayloadJson,
             now,
-            clientId);
+            dayStartUtc,
+            dayEndUtc,
+            _velocityLimitOptions.DefaultDuplicateWindowHours,
+            TimeSpan.FromSeconds(_velocityLimitOptions.AdvisoryLockTimeoutSeconds));
 
         AchPaymentCreationResult creationResult = await _paymentRepository
-            .CreateAtomicWithOutboxAsync(
-                new NewAchPaymentCommand(payment, initialHistory, outboxEvent),
+            .CreateAtomicWithVelocityCheckAsync(
+                originationRequest,
+                snapshot =>
+                {
+                    AchVelocityLimitRecord effectiveLimits = snapshot.CustomLimit
+                        ?? AchVelocityLimitService.BuildDefaultRecord(clientId, _velocityLimitOptions);
+
+                    AchPaymentVelocityUsage usage = new(
+                        snapshot.BatchPendingDirectionCents,
+                        snapshot.DailyDirectionTotalCents,
+                        snapshot.DailyPaymentCount);
+
+                    List<BusinessRuleViolation> velocityViolations = [];
+                    PreBatchValidationService.CheckSingleEntryVelocity(direction, input.AmountCents, effectiveLimits, velocityViolations);
+                    PreBatchValidationService.CheckAggregateVelocity(direction, input.AmountCents, effectiveLimits, usage, velocityViolations);
+
+                    if (velocityViolations.Count > 0)
+                    {
+                        return new AchPaymentOriginationDecision(
+                            AchPaymentOriginationDecisionKind.RejectVelocity,
+                            null,
+                            velocityViolations,
+                            null);
+                    }
+
+                    string? duplicateFlag = null;
+                    Guid? duplicateOfPaymentId = null;
+                    string historyReason = "Payment originated.";
+
+                    if (snapshot.DuplicateOfPaymentId.HasValue)
+                    {
+                        if (effectiveLimits.DuplicateAction == DuplicatePaymentAction.Reject)
+                        {
+                            return new AchPaymentOriginationDecision(
+                                AchPaymentOriginationDecisionKind.RejectDuplicate,
+                                null,
+                                null,
+                                snapshot.DuplicateOfPaymentId.Value);
+                        }
+
+                        duplicateFlag = AchVelocityLimitConstants.DuplicateFlagValue;
+                        duplicateOfPaymentId = snapshot.DuplicateOfPaymentId.Value;
+                        historyReason = $"Payment originated ({AchVelocityLimitConstants.DuplicateFlagValue}).";
+                    }
+
+                    Guid paymentId = Guid.NewGuid();
+                    AchPaymentRecord payment = new(
+                        paymentId,
+                        idempotencyKey,
+                        requestHash,
+                        input.AchBatchHeaderTemplateId,
+                        input.AccountTokenId,
+                        direction,
+                        entryType,
+                        transactionCode,
+                        input.AmountCents,
+                        input.SameDay,
+                        input.EffectiveEntryDate,
+                        individualIdNumber,
+                        input.IndividualName,
+                        discretionaryData,
+                        normalizedAddenda.Count,
+                        AchPaymentStatus.Pending,
+                        StateSequence: 1,
+                        CanceledAtUtc: null,
+                        CancellationReason: null,
+                        CreatedAtUtc: now,
+                        CreatedBy: clientId,
+                        UpdatedAtUtc: now,
+                        UpdatedBy: clientId,
+                        Addenda: normalizedAddenda,
+                        DuplicateFlag: duplicateFlag,
+                        DuplicateOfPaymentId: duplicateOfPaymentId);
+
+                    AchPaymentStateHistoryRecord initialHistory = new(
+                        Guid.NewGuid(),
+                        paymentId,
+                        SequenceNumber: 1,
+                        FromStatus: null,
+                        ToStatus: AchPaymentStatus.Pending,
+                        Reason: historyReason,
+                        OccurredAtUtc: now,
+                        Actor: clientId);
+
+                    string outboxPayloadJson = AchPaymentOutboxPayloadSerializer.SerializePaymentSubmitted(payment);
+                    AchOutboxEventDraft outboxEvent = new(
+                        Guid.NewGuid(),
+                        clientId,
+                        AchOutboxEventTypes.PaymentSubmitted,
+                        AchOutboxAggregateTypes.AchPayment,
+                        paymentId,
+                        $"payment:{paymentId:D}:submitted",
+                        outboxPayloadJson,
+                        now,
+                        clientId);
+
+                    return new AchPaymentOriginationDecision(
+                        AchPaymentOriginationDecisionKind.Accept,
+                        new NewAchPaymentCommand(payment, initialHistory, outboxEvent),
+                        null,
+                        null);
+                },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -270,12 +411,17 @@ internal sealed class AchPaymentService : IAchPaymentService
         {
             AchPaymentCreationOutcome.Created => new CreateAchPaymentResult(
                 CreateAchPaymentOutcome.Created,
-                creationResult.Payment ?? payment),
+                creationResult.Payment ?? throw new InvalidOperationException("Payment creation returned no payment.")),
             AchPaymentCreationOutcome.IdempotentReplay => new CreateAchPaymentResult(
                 CreateAchPaymentOutcome.IdempotentReplay,
                 creationResult.Payment ?? throw new InvalidOperationException("Idempotent replay returned no payment.")),
             AchPaymentCreationOutcome.IdempotencyConflict => throw new DomainConflictException(
                 "Idempotency key has already been used with a different payment payload."),
+            AchPaymentCreationOutcome.DuplicateRejected => throw new DomainConflictException(
+                "A matching payment was already submitted within the configured duplicate detection window."),
+            AchPaymentCreationOutcome.VelocityViolation => throw new BusinessRuleViolationException(
+                "One or more velocity limits were exceeded.",
+                creationResult.Violations ?? []),
             _ => throw new InvalidOperationException("Unsupported payment creation outcome.")
         };
     }
@@ -543,13 +689,19 @@ internal sealed class AchPaymentService : IAchPaymentService
             }
 
             if (string.IsNullOrWhiteSpace(item.PaymentRelatedInformation)
-                || item.PaymentRelatedInformation.Length > AchPaymentLimits.MaxPaymentRelatedInformationLength
-                || !NachaFieldValidator.IsPrintableAscii(item.PaymentRelatedInformation))
+                || item.PaymentRelatedInformation.Length > AchPaymentLimits.MaxPaymentRelatedInformationLength)
             {
                 violations.Add(new BusinessRuleViolation(
                     $"{prefix}.paymentRelatedInformation",
                     "INVALID_PAYMENT_RELATED_INFORMATION",
                     $"Payment-related information must be 1 to {AchPaymentLimits.MaxPaymentRelatedInformationLength} printable US-ASCII characters."));
+            }
+            else if (!NachaFieldValidator.IsPrintableAscii(item.PaymentRelatedInformation))
+            {
+                violations.Add(new BusinessRuleViolation(
+                    $"{prefix}.paymentRelatedInformation",
+                    "NON_ASCII_CHARACTER",
+                    $"Field '{prefix}.paymentRelatedInformation' must contain only printable US-ASCII characters (0x20-0x7E)."));
             }
 
             normalized.Add(new AchPaymentAddendaRecord(
@@ -634,5 +786,20 @@ internal sealed class AchPaymentService : IAchPaymentService
 
         entryType = default;
         return false;
+    }
+
+    private static void AddDistinctViolations(
+        List<BusinessRuleViolation> target,
+        IReadOnlyList<BusinessRuleViolation> source)
+    {
+        foreach (BusinessRuleViolation violation in source)
+        {
+            if (!target.Any(existing =>
+                    string.Equals(existing.Field, violation.Field, StringComparison.Ordinal)
+                    && string.Equals(existing.Code, violation.Code, StringComparison.Ordinal)))
+            {
+                target.Add(violation);
+            }
+        }
     }
 }

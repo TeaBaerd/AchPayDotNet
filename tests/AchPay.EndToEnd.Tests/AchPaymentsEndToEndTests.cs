@@ -93,10 +93,14 @@ public sealed class AchPaymentsEndToEndTests
         using HttpResponseMessage batchResp = await client.PostAsJsonAsync(
             new Uri("/api/ach-batch-header-templates", UriKind.Relative),
             new CreateAchBatchHeaderTemplateRequest(
-                fileTemplate.Id, "200", "E2E CORP", null, "0001234567", "PPD", "PAYROLL", null, "00123456"));
+                fileTemplate.Id, "200", "E2E CORP", null, "0001234567", "CTX", "PAYROLL", null, "00123456"));
         Assert.Equal(HttpStatusCode.Created, batchResp.StatusCode);
         AchBatchHeaderTemplateResponse? batchTemplate = await batchResp.Content.ReadFromJsonAsync<AchBatchHeaderTemplateResponse>();
         Assert.NotNull(batchTemplate);
+
+        AchCalendarScheduleResponse? schedule = await client.GetFromJsonAsync<AchCalendarScheduleResponse>(
+            new Uri("/api/ach-calendar/schedule", UriKind.Relative));
+        Assert.NotNull(schedule);
 
         // 2. Originate payment with addenda -> 201 Created.
         CreateAchPaymentRequest paymentReq = new(
@@ -107,7 +111,7 @@ public sealed class AchPaymentsEndToEndTests
             "LIVE",
             42500L,
             SameDay: false,
-            new DateOnly(2026, 12, 30),
+            schedule.EarliestStandardEffectiveDate,
             "INV-99",
             "E2E Holder",
             null,

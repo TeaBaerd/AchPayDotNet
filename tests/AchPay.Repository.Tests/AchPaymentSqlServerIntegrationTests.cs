@@ -3,6 +3,7 @@ using AchPay.Abstractions.Outbox;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Templates;
+using AchPay.Repository.Concurrency;
 using AchPay.Repository.Entities;
 using AchPay.Repository.Pagination;
 using AchPay.Repository.Repositories;
@@ -86,7 +87,7 @@ public sealed class AchPaymentSqlServerIntegrationTests
 
         await using (AchPayDbContext failingDb = new(failingOptions))
         {
-            SqlServerAchPaymentRepository failingRepo = new(failingDb, new KeysetCursorCodec());
+            SqlServerAchPaymentRepository failingRepo = new(failingDb, new KeysetCursorCodec(), new SqlServerAdvisoryLockProvider(failingDb));
             NewAchPaymentCommand failingCmd = BuildCommand(
                 "idem-rollback",
                 new string('a', 64),
@@ -251,7 +252,7 @@ public sealed class AchPaymentSqlServerIntegrationTests
                     .Options;
 
                 await using AchPayDbContext db = new(options);
-                SqlServerAchPaymentRepository repo = new(db, new KeysetCursorCodec());
+                SqlServerAchPaymentRepository repo = new(db, new KeysetCursorCodec(), new SqlServerAdvisoryLockProvider(db));
                 NewAchPaymentCommand cmd = BuildCommand(
                     "idem-race-conflict",
                     requestHash,

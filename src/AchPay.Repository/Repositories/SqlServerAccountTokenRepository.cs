@@ -78,6 +78,50 @@ internal sealed class SqlServerAccountTokenRepository : IAccountTokenRepository
             row.CreatedAt);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, AccountTokenSummary>> FindSummariesByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(accountTokenIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
+
+        Guid[] distinctIds = accountTokenIds.Where(static id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return new Dictionary<Guid, AccountTokenSummary>();
+        }
+
+        var rows = await _dbContext.AccountTokens
+            .AsNoTracking()
+            .Where(t => t.CreatedBy == clientId && distinctIds.Contains(t.Id))
+            .Select(t => new
+            {
+                t.Id,
+                t.AccountNumberLastFour,
+                t.RoutingNumber,
+                t.AccountType,
+                t.AccountHolderName,
+                t.CreatedAt
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        Dictionary<Guid, AccountTokenSummary> map = new(rows.Count);
+        foreach (var row in rows)
+        {
+            map[row.Id] = new AccountTokenSummary(
+                row.Id,
+                row.AccountNumberLastFour,
+                row.RoutingNumber,
+                AccountTypeValues.FromStorageValue(row.AccountType),
+                row.AccountHolderName,
+                row.CreatedAt);
+        }
+
+        return map;
+    }
+
     public async Task<AccountTokenEncryptedRecord?> FindEncryptedAsync(
         Guid accountTokenId,
         string clientId,

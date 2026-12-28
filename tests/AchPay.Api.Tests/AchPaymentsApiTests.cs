@@ -9,7 +9,6 @@ namespace AchPay.Api.Tests;
 
 public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFactory>
 {
-    private static readonly DateOnly EffectiveDate = new(2026, 12, 30);
     private readonly AchPayWebApplicationFactory _factory;
 
     public AchPaymentsApiTests(AchPayWebApplicationFactory factory)
@@ -29,7 +28,8 @@ public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFact
     private static async Task<(Guid BatchTemplateId, Guid AccountTokenId)> SeedClientResourcesAsync(
         HttpClient client,
         string serviceClassCode = "200",
-        string accountType = "CHECKING")
+        string accountType = "CHECKING",
+        string secCode = "PPD")
     {
         using HttpResponseMessage fileResp = await client.PostAsJsonAsync(
             new Uri("/api/ach-file-header-templates", UriKind.Relative),
@@ -41,7 +41,7 @@ public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFact
         using HttpResponseMessage batchResp = await client.PostAsJsonAsync(
             new Uri("/api/ach-batch-header-templates", UriKind.Relative),
             new CreateAchBatchHeaderTemplateRequest(
-                fileHeader.Id, serviceClassCode, "ACME CORP", null, "0001234567", "PPD", "PAYROLL", null, "00123456"));
+                fileHeader.Id, serviceClassCode, "ACME CORP", null, "0001234567", secCode, "PAYROLL", null, "00123456"));
         Assert.Equal(HttpStatusCode.Created, batchResp.StatusCode);
         AchBatchHeaderTemplateResponse? batchHeader = await batchResp.Content.ReadFromJsonAsync<AchBatchHeaderTemplateResponse>();
         Assert.NotNull(batchHeader);
@@ -62,8 +62,14 @@ public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFact
         using HttpClient alpha = CreateClientFor("client-pay-alpha");
         using HttpClient beta = CreateClientFor("client-pay-beta");
 
-        (Guid batchIdA, Guid tokenIdA) = await SeedClientResourcesAsync(alpha, "200", "CHECKING");
-        (Guid batchIdB, Guid tokenIdB) = await SeedClientResourcesAsync(beta, "220", "SAVINGS");
+        (Guid batchIdA, Guid tokenIdA) = await SeedClientResourcesAsync(alpha, "200", "CHECKING", "CTX");
+        (Guid batchIdB, Guid tokenIdB) = await SeedClientResourcesAsync(beta, "220", "SAVINGS", "PPD");
+
+        AchCalendarScheduleResponse? schedule = await alpha.GetFromJsonAsync<AchCalendarScheduleResponse>(
+            new Uri("/api/ach-calendar/schedule", UriKind.Relative));
+        Assert.NotNull(schedule);
+        DateOnly sameDayEffectiveDate = schedule.EarliestSameDayEffectiveDate;
+        DateOnly standardEffectiveDate = schedule.EarliestStandardEffectiveDate;
 
         // 1. Create with Idempotency-Key header -> 201 Created.
         string idemKey = $"hdr-{Guid.NewGuid():N}";
@@ -75,7 +81,7 @@ public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFact
             "LIVE",
             1500L,
             SameDay: true,
-            EffectiveDate,
+            sameDayEffectiveDate,
             "INV-100",
             "Alice Example",
             "01",
@@ -128,13 +134,13 @@ public sealed class AchPaymentsApiTests : IClassFixture<AchPayWebApplicationFact
         // 5. Same key on beta succeeds independently; ServiceClassCode 220 rejects DEBIT.
         using HttpResponseMessage betaBadDir = await beta.PostAsJsonAsync(
             new Uri("/api/ach-payments", UriKind.Relative),
-            new CreateAchPaymentRequest(idemKey, batchIdB, tokenIdB, "DEBIT", "LIVE", 500L, false, EffectiveDate, null, "Bob", null, null));
+            new CreateAchPaymentRequest(idemKey, batchIdB, tokenIdB, "DEBIT", "LIVE", 500L, false, standardEffectiveDate, null, "Bob", null, null));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, betaBadDir.StatusCode);
         Assert.Contains("SERVICE_CLASS_DIRECTION_MISMATCH", await betaBadDir.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         using HttpResponseMessage betaOk = await beta.PostAsJsonAsync(
             new Uri("/api/ach-payments", UriKind.Relative),
-            new CreateAchPaymentRequest(idemKey, batchIdB, tokenIdB, "CREDIT", "PRENOTE", 0L, false, EffectiveDate, null, "Bob", null, null));
+            new CreateAchPaymentRequest(idemKey, batchIdB, tokenIdB, "CREDIT", "PRENOTE", 0L, false, standardEffectiveDate, null, "Bob", null, null));
         Assert.Equal(HttpStatusCode.Created, betaOk.StatusCode);
         AchPaymentResponse? betaPayment = await betaOk.Content.ReadFromJsonAsync<AchPaymentResponse>();
         Assert.NotNull(betaPayment);

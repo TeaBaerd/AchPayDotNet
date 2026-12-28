@@ -22,4 +22,6 @@ public sealed record AchPaymentResponse(
     string CreatedBy,
     DateTimeOffset UpdatedAtUtc,
     string UpdatedBy,
-    IReadOnlyList<AchPaymentAddendaResponse> Addenda);
+    IReadOnlyList<AchPaymentAddendaResponse> Addenda,
+    string? DuplicateFlag = null,
+    Guid? DuplicateOfPaymentId = null);

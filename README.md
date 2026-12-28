@@ -50,6 +50,27 @@ All secrets, keys, and database credentials must be supplied via environment var
 | `RateLimiting__WindowSeconds` | `60` | Fixed-window duration in seconds. |
 | `RateLimiting__QueueLimit` | `0` | Queued request limit when window is exhausted. |
 | `RequestLimits__MaxRequestBodySizeBytes` | `1048576` | Maximum request body size in bytes (1 MiB default; returns `413` RFC 9457 on overflow). |
+| `AchCalendar__TimeZoneId` | `America/New_York` | IANA (or Windows) timezone used for Federal Reserve banking day and cutoff windows. |
+| `AchCalendar__SameDayCutoffs` | `10:30,14:45,16:45` | Strictly ascending Same-Day ACH cutoff times (`HH:mm`, Eastern Time), each `<= StandardCutoff`. |
+| `AchCalendar__StandardCutoff` | `17:00` | Daily standard ACH origination cutoff time (`HH:mm`, Eastern Time). |
+| `AchCalendar__SameDayMaxAmountCents` | `100000000` | Per-entry Same-Day ACH cap in cents (`$1,000,000.00`). |
+| `AchCalendar__MaxFutureBankingDays` | `60` | Maximum allowed future effective entry date horizon in Federal Reserve banking days. |
+| `AchCalendar__ExtraHolidays` | `[]` | Optional extra closed dates (`yyyy-MM-dd`) appended to the 11 official Federal Reserve holidays. |
+| `AchVelocityLimits__DefaultMaxSingleDebitCents` | `10000000` | Default per-entry debit limit in cents (`$100,000.00`). |
+| `AchVelocityLimits__DefaultMaxBatchDebitCents` | `100000000` | Default per-batch debit limit in cents (`$1,000,000.00`). |
+| `AchVelocityLimits__DefaultMaxDailyDebitCents` | `500000000` | Default daily debit limit in cents (`$5,000,000.00`). |
+| `AchVelocityLimits__DefaultMaxSingleCreditCents` | `10000000` | Default per-entry credit limit in cents (`$100,000.00`). |
+| `AchVelocityLimits__DefaultMaxBatchCreditCents` | `100000000` | Default per-batch credit limit in cents (`$1,000,000.00`). |
+| `AchVelocityLimits__DefaultMaxDailyCreditCents` | `500000000` | Default daily credit limit in cents (`$5,000,000.00`). |
+| `AchVelocityLimits__DefaultMaxDailyPaymentCount` | `10000` | Default daily payment count limit per client. |
+| `AchVelocityLimits__DefaultDuplicateWindowHours` | `24` | Default duplicate detection lookback window in hours (`0..720`, `0` disables). |
+| `AchVelocityLimits__DefaultDuplicateAction` | `REJECT` | Default duplicate handling (`REJECT` returns `409`; `FLAG` tags `FLAGGED_DUPLICATE`). |
+| `AchVelocityLimits__CeilingSingleDebitCents` | `9999999999` | System ceiling for single-entry debit limit in cents (also for credit via `CeilingSingleCreditCents`). |
+| `AchVelocityLimits__CeilingBatchDebitCents` | `999999999999` | System ceiling for per-batch debit limit in cents (also for credit via `CeilingBatchCreditCents`). |
+| `AchVelocityLimits__CeilingDailyDebitCents` | `9999999999999` | System ceiling for daily debit limit in cents (also for credit via `CeilingDailyCreditCents`). |
+| `AchVelocityLimits__CeilingDailyPaymentCount` | `100000` | System ceiling for daily payment count per client. |
+| `AchVelocityLimits__AdvisoryLockTimeoutSeconds` | `10` | SQL Server `sp_getapplock` timeout for `achnet:velocity:{clientId}` serialization. |
+| `AchBusinessRules__EnableIatOrigination` | `false` | Keeps `IAT` explicitly rejected with `422 UNSUPPORTED_SEC` until full `710`–`716` generation is enabled. |
 
 ### Persistence & Data Conventions
 
@@ -110,15 +131,31 @@ All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `cl
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/api/ach-payments` | Originate an ACH Record Type `6` payment with up to `9,999` ordered Record Type `7` (`05`) addenda. Accepts `Idempotency-Key` header and/or body `idempotencyKey` (must match if both supplied). Returns `201 Created` on initial create, `200 OK` on identical payload replay, and `409 Conflict` on mismatched payload reuse. Derives 2-digit NACHA `transactionCode` (`22`/`23`/`27`/`28`/`32`/`33`/`37`/`38`), validates `amountCents` (`1..9,999,999,999` `LIVE`, `0` `PRENOTE`), and enforces batch template `serviceClassCode` compatibility (`220` credit-only, `225` debit-only, `200` mixed). Uses a single SQL Server transaction with savepoints (`CreateSavepointAsync` / `RollbackToSavepointAsync`) so payment, addenda, initial state history, and the PII-free `PAYMENT_SUBMITTED` outbox event commit atomically. |
-| `GET` | `/api/ach-payments` | Keyset-paginated list (`status`, `paymentDirection`, `entryType`, `achBatchHeaderTemplateId`, `sameDay`, `effectiveEntryDateFrom`, `effectiveEntryDateTo`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned payments. Rejects `accountTokenId` / `account_token_id` in query strings (`422 ACCOUNT_TOKEN_ID_IN_QUERY_NOT_ALLOWED`). |
-| `GET` | `/api/ach-payments/{paymentId}` | Retrieve an active client-owned payment including ordered addenda (`404` otherwise). |
+| `POST` | `/api/ach-payments` | Originate an ACH Record Type `6` payment with up to `9,999` ordered Record Type `7` (`05`) addenda (`PPD`/`CCD`/`WEB`/`CIE` max 1, `TEL`/`ARC`/`BOC`/`POP`/`RCK` max 0, `CTX` max 9,999). Accepts `Idempotency-Key` header and/or body `idempotencyKey` (must match if both supplied). Returns `201 Created` on initial create, `200 OK` on identical payload replay, and `409 Conflict` on mismatched payload reuse or `REJECT`-mode duplicate submission within the lookback window (`FLAG` mode persists `FLAGGED_DUPLICATE` + `duplicateOfPaymentId`). Validates printable US-ASCII (`0x20`–`0x7E`), SEC-code rules (`IAT` rejected with `422 UNSUPPORTED_SEC` unless `AchBusinessRules__EnableIatOrigination=true`), Federal Reserve banking calendar/cutoff windows, Same-Day `$1,000,000` cap, account compliance holds, and per-client velocity limits serialized via SQL Server `sp_getapplock` (`achnet:velocity:{clientId}`). |
+| `GET` | `/api/ach-payments` | Keyset-paginated list (`status`, `paymentDirection`, `entryType`, `achBatchHeaderTemplateId`, `sameDay`, `effectiveEntryDateFrom`, `effectiveEntryDateTo`, `flaggedDuplicate`, `pageSize`, `cursor`, `direction=asc\|desc`) of active client-owned payments. Rejects `accountTokenId` / `account_token_id` in query strings (`422 ACCOUNT_TOKEN_ID_IN_QUERY_NOT_ALLOWED`). |
+| `GET` | `/api/ach-payments/{paymentId}` | Retrieve an active client-owned payment including ordered addenda and duplicate metadata (`404` otherwise). |
 | `GET` | `/api/ach-payments/{paymentId}/history` | Retrieve the ordered append-only lifecycle state history for a client-owned payment (`404` otherwise). |
 | `POST` | `/api/ach-payments/{paymentId}/cancel` | Cancel a `PENDING` payment with optional `{ "reason": "..." }` body, recording UTC `CanceledAt`, append-only history, and a `PAYMENT_CANCELED` outbox event atomically. Returns `409 Conflict` for non-`PENDING` payments or concurrent state changes. |
+| `POST` | `/api/ach-payments/{paymentId}/validate` | Re-validate a client-owned payment against current status, active template/token state, compliance holds, SEC/ASCII rules, Federal Reserve calendar/cutoffs, and effective velocity limits (`200 OK` with `valid`, `violations`, and `warnings` such as `FLAGGED_DUPLICATE`; `404` otherwise). |
 
 - Lifecycle transitions are enforced optimistically via `IAchPaymentStateMachine` (`PENDING` -> `BATCHED` -> `FILE_GENERATED` -> `TRANSMITTED` -> `SETTLED`/`RETURNED`/`FAILED`; `PENDING` -> `CANCELED`; `SETTLED` -> `RETURNED`; `RETURNED`/`CANCELED`/`FAILED` are terminal).
 - `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
 - Outbox payloads never include plaintext account numbers, routing numbers, or `accountTokenId`.
+
+### Federal Reserve Banking Calendar (`/api/ach-calendar`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/ach-calendar/schedule` | Returns current UTC/Eastern schedule, banking-day flag, standard cutoff (`17:00` ET), Same-Day ACH cutoff windows (`10:30`, `14:45`, `16:45` ET), `$1,000,000` Same-Day cap, earliest effective dates, and `60`-banking-day future horizon. |
+| `GET` | `/api/ach-calendar/holidays?year=YYYY` | Lists all 11 official Federal Reserve holidays (Sunday observed Monday; Saturday open Friday) plus configured `AchCalendar__ExtraHolidays`. Defaults to current Eastern year (`422 INVALID_YEAR` outside `2000..2099`). |
+
+### Velocity Limits & Duplicate Detection (`/api/ach-velocity-limits`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/ach-velocity-limits` | Retrieve effective per-client velocity limits and duplicate-detection policy (custom record or system defaults with `isCustom: false`). |
+| `PUT` | `/api/ach-velocity-limits` | Create or update custom per-client limits serialized with `sp_getapplock` (`achnet:velocity:{clientId}`). Enforces `single <= batch <= daily` hierarchy for debit and credit, system ceilings, `duplicateWindowHours` (`0..720`), and `duplicateAction` (`REJECT` or `FLAG`). Returns `422` on rule violations. |
+| `DELETE` | `/api/ach-velocity-limits` | Soft delete custom client velocity limits (`204 No Content`), reverting to system defaults. Returns `404 Not Found` if no active custom configuration exists. |
 
 ## Database Migrations (`Development`, `QA`, `Production`)
 
@@ -126,6 +163,7 @@ Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/S
 - `0001_InitialPersistenceFoundation.sql` — `SeqAchTraceNumber`, `AchDistributedLock`, `AchOutboxEvent`.
 - `0002_AddAccountTokensAndHeaderTemplates.sql` — `AchAccountToken`, `AchFileHeaderTemplate`, `AchBatchHeaderTemplate`.
 - `0003_AddAchPaymentsAndStateHistory.sql` — `AchPayment`, `AchPaymentAddenda`, `AchPaymentStateHistory`.
+- `0004_AddVelocityLimitsAndPaymentDuplicateFlags.sql` — `AchVelocityLimit` and `AchPayment` duplicate columns/constraints/index.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 
