@@ -2,6 +2,7 @@ using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Calendar;
 using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Cryptography;
+using AchPay.Abstractions.Files;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Templates;
 using AchPay.Abstractions.Validation;
@@ -10,6 +11,7 @@ using AchPay.Logic.AccountTokens;
 using AchPay.Logic.Calendar;
 using AchPay.Logic.Compliance;
 using AchPay.Logic.Cryptography;
+using AchPay.Logic.Files;
 using AchPay.Logic.Payments;
 using AchPay.Logic.Templates;
 using AchPay.Logic.Validation;
@@ -50,6 +52,7 @@ public static class LogicServiceCollectionExtensions
         });
         services.Configure<AchVelocityLimitOptions>(configuration.GetSection(AchVelocityLimitOptions.SectionName));
         services.Configure<AchBusinessRulesOptions>(configuration.GetSection(AchBusinessRulesOptions.SectionName));
+        services.Configure<AchFileGenerationOptions>(configuration.GetSection(AchFileGenerationOptions.SectionName));
         services.TryAddSingleton<IKeyRingProvider, EnvironmentKeyRingProvider>();
         services.TryAddSingleton<IAeadEncryptionService, AesGcmAeadEncryptionService>();
         services.TryAddSingleton<IFederalReserveBankingCalendar, FederalReserveBankingCalendar>();
@@ -62,9 +65,12 @@ public static class LogicServiceCollectionExtensions
         services.TryAddSingleton<IAchPaymentStateMachine, AchPaymentStateMachine>();
         services.TryAddScoped<IAchPaymentService, AchPaymentService>();
         services.TryAddScoped<IPreBatchValidationService, PreBatchValidationService>();
+        services.TryAddScoped<IAchFileContentStore, EncryptedAchFileContentStore>();
+        services.TryAddScoped<IAchFileGenerationService, AchFileGenerationService>();
         services.AddHostedService<EncryptionStartupValidator>();
         services.AddHostedService<AchCalendarStartupValidator>();
         services.AddHostedService<AchVelocityLimitStartupValidator>();
+        services.AddHostedService<AchFileGenerationStartupValidator>();
 
         return services;
     }
