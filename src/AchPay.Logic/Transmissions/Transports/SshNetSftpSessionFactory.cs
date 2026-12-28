@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Renci.SshNet;
@@ -26,13 +27,19 @@ internal sealed class SshNetSftpSessionFactory : ISftpSessionFactory
             if (!string.IsNullOrWhiteSpace(_options.PrivateKeyPem))
             {
                 byte[] pemBytes = Encoding.UTF8.GetBytes(_options.PrivateKeyPem);
-                MemoryStream keyStream = new(pemBytes, writable: false);
-                disposables.Add(keyStream);
-                PrivateKeyFile keyFile = string.IsNullOrEmpty(_options.PrivateKeyPassphrase)
-                    ? new PrivateKeyFile(keyStream)
-                    : new PrivateKeyFile(keyStream, _options.PrivateKeyPassphrase);
-                disposables.Add(keyFile);
-                authMethods.Add(new PrivateKeyAuthenticationMethod(_options.Username.Trim(), keyFile));
+                try
+                {
+                    using MemoryStream keyStream = new(pemBytes, writable: false);
+                    PrivateKeyFile keyFile = string.IsNullOrEmpty(_options.PrivateKeyPassphrase)
+                        ? new PrivateKeyFile(keyStream)
+                        : new PrivateKeyFile(keyStream, _options.PrivateKeyPassphrase);
+                    disposables.Add(keyFile);
+                    authMethods.Add(new PrivateKeyAuthenticationMethod(_options.Username.Trim(), keyFile));
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(pemBytes);
+                }
             }
             else if (!string.IsNullOrWhiteSpace(_options.PrivateKeyPath))
             {

@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using AchPay.Abstractions.Transmissions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -60,8 +61,16 @@ internal sealed partial class SftpOdfiTransport : IOdfiTransport
             bool uploadedTemp = false;
             try
             {
-                using MemoryStream payloadStream = new(request.PlaintextNachaBytes.ToArray(), writable: false);
-                await session.UploadFileAsync(payloadStream, tempPath, cancellationToken).ConfigureAwait(false);
+                byte[] payloadBuffer = request.PlaintextNachaBytes.ToArray();
+                try
+                {
+                    using MemoryStream payloadStream = new(payloadBuffer, writable: false);
+                    await session.UploadFileAsync(payloadStream, tempPath, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(payloadBuffer);
+                }
                 uploadedTemp = true;
                 await session.RenameFileAsync(tempPath, finalPath, cancellationToken).ConfigureAwait(false);
 
