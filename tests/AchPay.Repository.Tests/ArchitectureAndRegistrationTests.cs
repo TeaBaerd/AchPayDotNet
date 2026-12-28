@@ -8,6 +8,7 @@ using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.Transmissions;
 using AchPay.Abstractions.Validation;
 using AchPay.Abstractions.VelocityLimits;
 using AchPay.Logic.DependencyInjection;
@@ -57,6 +58,7 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IKeysetCursorCodec>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ITraceSequenceAllocator>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAdvisoryLockProvider>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDistributedLockStore>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAccountTokenRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileHeaderTemplateRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchBatchHeaderTemplateRepository>());
@@ -64,6 +66,7 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileEncryptedBlobStore>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchTransmissionRepository>());
     }
 
     [Fact]
@@ -93,6 +96,10 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPreBatchValidationService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileContentStore>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileGenerationService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDistributedLockManager>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IOdfiTransport>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchTransmissionService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchTransmissionSchedulerOrchestrator>());
     }
 
     [Fact]

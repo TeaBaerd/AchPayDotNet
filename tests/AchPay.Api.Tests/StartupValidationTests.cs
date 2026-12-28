@@ -130,4 +130,71 @@ public sealed class StartupValidationTests
 
         Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
     }
+
+    [Fact]
+    public void ProductionWithBlankOdfiTransport_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory baseFactory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Authentication:JwtBearer:Authority"] = "https://login.example.com",
+            ["Persistence:ConnectionString"] = "Server=prod-sql;Database=AchPay;Encrypt=true;",
+            ["Persistence:ApplyMigrationsOnStartup"] = "false",
+            ["FileStorage:Provider"] = "SqlServer",
+            ["FileStorage:AllowSqlFallbackInProduction"] = "true",
+            ["AchTransmission:Transport"] = ""
+        });
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void ProductionWithLocalMockOdfiTransport_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory baseFactory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Authentication:JwtBearer:Authority"] = "https://login.example.com",
+            ["Persistence:ConnectionString"] = "Server=prod-sql;Database=AchPay;Encrypt=true;",
+            ["Persistence:ApplyMigrationsOnStartup"] = "false",
+            ["FileStorage:Provider"] = "SqlServer",
+            ["FileStorage:AllowSqlFallbackInProduction"] = "true",
+            ["AchTransmission:Transport"] = "LocalMock"
+        });
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void InvalidBankApiHttpUri_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["AchTransmission:Transport"] = "BankApi",
+            ["AchTransmission:BankApi:BaseUri"] = "http://remote-bank.example.com"
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
+
+    [Fact]
+    public void SftpWithoutPinnedHostKey_FailsFastOnStartup()
+    {
+        using AchPayWebApplicationFactory factory = AchPayWebApplicationFactory.WithOverrides(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["AchTransmission:Transport"] = "Sftp",
+            ["AchTransmission:Sftp:Host"] = "sftp.bank.example.com",
+            ["AchTransmission:Sftp:Username"] = "achuser",
+            ["AchTransmission:Sftp:Password"] = "not-a-real-secret",
+            ["AchTransmission:Sftp:ExpectedHostKeySha256"] = ""
+        });
+
+        Assert.Throws<InvalidOperationException>(() => _ = factory.CreateClient());
+    }
 }

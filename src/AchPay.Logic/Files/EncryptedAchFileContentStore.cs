@@ -29,15 +29,96 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    public async Task<StoredAchFileContentMetadata> StoreAsync(
+    public Task<StoredAchFileContentMetadata> StoreAsync(
         Guid fileId,
         ReadOnlyMemory<byte> plaintextNachaBytes,
         string actor,
         CancellationToken cancellationToken = default)
     {
-        if (fileId == Guid.Empty)
+        return StoreCoreAsync(fileId, plaintextNachaBytes, AeadDomains.AchGeneratedFileContent, actor, cancellationToken);
+    }
+
+    public Task<byte[]> RetrievePlaintextBytesAsync(
+        Guid fileId,
+        string storageReference,
+        string encryptionKeyVersion,
+        string expectedSha256Hex,
+        CancellationToken cancellationToken = default)
+    {
+        return RetrieveCoreBytesAsync(fileId, storageReference, encryptionKeyVersion, expectedSha256Hex, AeadDomains.AchGeneratedFileContent, cancellationToken);
+    }
+
+    public async Task<string> RetrievePlaintextStringAsync(
+        Guid fileId,
+        string storageReference,
+        string encryptionKeyVersion,
+        string expectedSha256Hex,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] plaintextBytes = await RetrievePlaintextBytesAsync(
+            fileId,
+            storageReference,
+            encryptionKeyVersion,
+            expectedSha256Hex,
+            cancellationToken).ConfigureAwait(false);
+
+        try
         {
-            throw new ArgumentException("File ID cannot be empty.", nameof(fileId));
+            return Encoding.ASCII.GetString(plaintextBytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintextBytes);
+        }
+    }
+
+    public Task DeleteAsync(
+        Guid fileId,
+        string storageReference,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        return _blobStore.DeleteAsync(fileId, storageReference, actor, _timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    public Task<StoredAchFileContentMetadata> StoreArchiveAsync(
+        Guid archiveId,
+        ReadOnlyMemory<byte> plaintextNachaBytes,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        return StoreCoreAsync(archiveId, plaintextNachaBytes, AeadDomains.AchTransmittedFileArchive, actor, cancellationToken);
+    }
+
+    public Task<byte[]> RetrieveArchivePlaintextBytesAsync(
+        Guid archiveId,
+        string storageReference,
+        string encryptionKeyVersion,
+        string expectedSha256Hex,
+        CancellationToken cancellationToken = default)
+    {
+        return RetrieveCoreBytesAsync(archiveId, storageReference, encryptionKeyVersion, expectedSha256Hex, AeadDomains.AchTransmittedFileArchive, cancellationToken);
+    }
+
+    public Task DeleteArchiveAsync(
+        Guid archiveId,
+        string storageReference,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        return _blobStore.DeleteAsync(archiveId, storageReference, actor, _timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    private async Task<StoredAchFileContentMetadata> StoreCoreAsync(
+        Guid objectId,
+        ReadOnlyMemory<byte> plaintextNachaBytes,
+        string aeadDomain,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        if (objectId == Guid.Empty)
+        {
+            throw new ArgumentException("File/archive ID cannot be empty.", nameof(objectId));
         }
 
         if (plaintextNachaBytes.IsEmpty)
@@ -50,7 +131,7 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
         byte[] sha256Bytes = SHA256.HashData(plaintextNachaBytes.Span);
         string contentSha256 = Convert.ToHexStringLower(sha256Bytes);
 
-        AeadContext context = new(AeadDomains.AchGeneratedFileContent, fileId.ToString("D"), SchemaVersion);
+        AeadContext context = new(aeadDomain, objectId.ToString("D"), SchemaVersion);
         EncryptedPayload encrypted = await _encryptionService
             .EncryptAsync(plaintextNachaBytes, context, cancellationToken)
             .ConfigureAwait(false);
@@ -58,7 +139,7 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
         DateTimeOffset now = _timeProvider.GetUtcNow();
         string storageReference = await _blobStore
             .PutAsync(
-                fileId,
+                objectId,
                 encrypted.Ciphertext,
                 encrypted.KeyVersion,
                 contentSha256,
@@ -68,7 +149,7 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
                 cancellationToken)
             .ConfigureAwait(false);
 
-        LogFileContentStored(_logger, fileId, _blobStore.ProviderName, encrypted.KeyVersion, plaintextNachaBytes.Length);
+        LogFileContentStored(_logger, objectId, aeadDomain, _blobStore.ProviderName, encrypted.KeyVersion, plaintextNachaBytes.Length);
 
         return new StoredAchFileContentMetadata(
             _blobStore.ProviderName,
@@ -78,23 +159,24 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
             plaintextNachaBytes.Length);
     }
 
-    public async Task<byte[]> RetrievePlaintextBytesAsync(
-        Guid fileId,
+    private async Task<byte[]> RetrieveCoreBytesAsync(
+        Guid objectId,
         string storageReference,
         string encryptionKeyVersion,
         string expectedSha256Hex,
-        CancellationToken cancellationToken = default)
+        string aeadDomain,
+        CancellationToken cancellationToken)
     {
-        if (fileId == Guid.Empty)
+        if (objectId == Guid.Empty)
         {
-            throw new ArgumentException("File ID cannot be empty.", nameof(fileId));
+            throw new ArgumentException("File/archive ID cannot be empty.", nameof(objectId));
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(encryptionKeyVersion);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256Hex);
 
         StoredEncryptedFileBlob blob = await _blobStore
-            .GetAsync(fileId, storageReference, cancellationToken)
+            .GetAsync(objectId, storageReference, cancellationToken)
             .ConfigureAwait(false)
             ?? throw new ResourceNotFoundException("Encrypted ACH file content was not found.");
 
@@ -108,7 +190,7 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
             throw new AeadEncryptionException("Encrypted ACH file content integrity verification failed.");
         }
 
-        AeadContext context = new(AeadDomains.AchGeneratedFileContent, fileId.ToString("D"), SchemaVersion);
+        AeadContext context = new(aeadDomain, objectId.ToString("D"), SchemaVersion);
         EncryptedPayload payload = new(blob.Ciphertext, blob.EncryptionKeyVersion);
         byte[] plaintextBytes = await _encryptionService
             .DecryptAsync(payload, context, cancellationToken)
@@ -146,7 +228,7 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
                 throw new AeadEncryptionException("Encrypted ACH file content integrity verification failed.");
             }
 
-            LogFileContentRetrieved(_logger, fileId, blob.StorageProvider, blob.EncryptionKeyVersion, plaintextBytes.Length);
+            LogFileContentRetrieved(_logger, objectId, aeadDomain, blob.StorageProvider, blob.EncryptionKeyVersion, plaintextBytes.Length);
             return plaintextBytes;
         }
         catch (AeadEncryptionException)
@@ -160,42 +242,9 @@ internal sealed partial class EncryptedAchFileContentStore : IAchFileContentStor
         }
     }
 
-    public async Task<string> RetrievePlaintextStringAsync(
-        Guid fileId,
-        string storageReference,
-        string encryptionKeyVersion,
-        string expectedSha256Hex,
-        CancellationToken cancellationToken = default)
-    {
-        byte[] plaintextBytes = await RetrievePlaintextBytesAsync(
-            fileId,
-            storageReference,
-            encryptionKeyVersion,
-            expectedSha256Hex,
-            cancellationToken).ConfigureAwait(false);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Stored encrypted ACH content (objectId={ObjectId}, domain={Domain}, storageProvider={StorageProvider}, keyVersion={KeyVersion}, byteLength={ByteLength}).")]
+    private static partial void LogFileContentStored(ILogger logger, Guid objectId, string domain, string storageProvider, string keyVersion, long byteLength);
 
-        try
-        {
-            return Encoding.ASCII.GetString(plaintextBytes);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(plaintextBytes);
-        }
-    }
-
-    public Task DeleteAsync(
-        Guid fileId,
-        string storageReference,
-        string actor,
-        CancellationToken cancellationToken = default)
-    {
-        return _blobStore.DeleteAsync(fileId, storageReference, actor, _timeProvider.GetUtcNow(), cancellationToken);
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Stored encrypted ACH file content (fileId={FileId}, storageProvider={StorageProvider}, keyVersion={KeyVersion}, byteLength={ByteLength}).")]
-    private static partial void LogFileContentStored(ILogger logger, Guid fileId, string storageProvider, string keyVersion, long byteLength);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Retrieved and verified encrypted ACH file content (fileId={FileId}, storageProvider={StorageProvider}, keyVersion={KeyVersion}, byteLength={ByteLength}).")]
-    private static partial void LogFileContentRetrieved(ILogger logger, Guid fileId, string storageProvider, string keyVersion, long byteLength);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retrieved and verified encrypted ACH content (objectId={ObjectId}, domain={Domain}, storageProvider={StorageProvider}, keyVersion={KeyVersion}, byteLength={ByteLength}).")]
+    private static partial void LogFileContentRetrieved(ILogger logger, Guid objectId, string domain, string storageProvider, string keyVersion, long byteLength);
 }

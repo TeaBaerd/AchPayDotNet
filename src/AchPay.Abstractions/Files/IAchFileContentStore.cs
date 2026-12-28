@@ -27,4 +27,23 @@ public interface IAchFileContentStore
         string storageReference,
         string actor,
         CancellationToken cancellationToken = default);
+
+    Task<StoredAchFileContentMetadata> StoreArchiveAsync(
+        Guid archiveId,
+        ReadOnlyMemory<byte> plaintextNachaBytes,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<byte[]> RetrieveArchivePlaintextBytesAsync(
+        Guid archiveId,
+        string storageReference,
+        string encryptionKeyVersion,
+        string expectedSha256Hex,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteArchiveAsync(
+        Guid archiveId,
+        string storageReference,
+        string actor,
+        CancellationToken cancellationToken = default);
 }
