@@ -31,7 +31,23 @@ public static class LogicServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<AeadEncryptionOptions>(configuration.GetSection(AeadEncryptionOptions.SectionName));
-        services.Configure<AchCalendarOptions>(configuration.GetSection(AchCalendarOptions.SectionName));
+        services.Configure<AchCalendarOptions>(options =>
+        {
+            IConfigurationSection section = configuration.GetSection(AchCalendarOptions.SectionName);
+            section.Bind(options);
+            // ConfigurationBinder appends to pre-populated collections; replace explicitly when configured.
+            IConfigurationSection cutoffsSection = section.GetSection(nameof(AchCalendarOptions.SameDayCutoffs));
+            if (cutoffsSection.Exists())
+            {
+                options.SameDayCutoffs = cutoffsSection.Get<List<string>>() ?? [];
+            }
+
+            IConfigurationSection extraHolidaysSection = section.GetSection(nameof(AchCalendarOptions.ExtraHolidays));
+            if (extraHolidaysSection.Exists())
+            {
+                options.ExtraHolidays = extraHolidaysSection.Get<List<string>>() ?? [];
+            }
+        });
         services.Configure<AchVelocityLimitOptions>(configuration.GetSection(AchVelocityLimitOptions.SectionName));
         services.Configure<AchBusinessRulesOptions>(configuration.GetSection(AchBusinessRulesOptions.SectionName));
         services.TryAddSingleton<IKeyRingProvider, EnvironmentKeyRingProvider>();

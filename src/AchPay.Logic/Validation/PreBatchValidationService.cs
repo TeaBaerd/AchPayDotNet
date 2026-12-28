@@ -194,7 +194,7 @@ internal sealed class PreBatchValidationService : IPreBatchValidationService
             .ThenBy(static p => p.Id)
             .ToArray();
 
-        if (orderedCandidates.Count == 0)
+        if (orderedCandidates.Length == 0)
         {
             return new PreBatchValidationResult([], [], [], 0L, 0L, 0, now);
         }
