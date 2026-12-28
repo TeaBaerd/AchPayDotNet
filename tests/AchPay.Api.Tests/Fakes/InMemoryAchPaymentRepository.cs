@@ -1,21 +1,28 @@
+using System.Collections.Concurrent;
 using AchPay.Abstractions.Exceptions;
 using AchPay.Abstractions.Outbox;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
+using AchPay.Abstractions.VelocityLimits;
 
 namespace AchPay.Api.Tests.Fakes;
 
 public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
 {
     private readonly Lock _sync = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _clientLocks = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, AchPaymentRecord> _payments = [];
     private readonly Dictionary<Guid, List<AchPaymentStateHistoryRecord>> _history = [];
     private readonly List<AchOutboxEventDraft> _outbox = [];
     private readonly IKeysetCursorCodec _cursorCodec;
+    private readonly IAchVelocityLimitRepository _velocityLimitRepository;
 
-    public InMemoryAchPaymentRepository(IKeysetCursorCodec cursorCodec)
+    public InMemoryAchPaymentRepository(
+        IKeysetCursorCodec cursorCodec,
+        IAchVelocityLimitRepository velocityLimitRepository)
     {
         _cursorCodec = cursorCodec ?? throw new ArgumentNullException(nameof(cursorCodec));
+        _velocityLimitRepository = velocityLimitRepository ?? throw new ArgumentNullException(nameof(velocityLimitRepository));
     }
 
     public IReadOnlyList<AchOutboxEventDraft> GetOutboxEvents()
@@ -79,6 +86,153 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
             _outbox.Add(command.OutboxEvent);
             return Task.FromResult(new AchPaymentCreationResult(AchPaymentCreationOutcome.Created, command.Payment));
         }
+    }
+
+    public async Task<AchPaymentCreationResult> CreateAtomicWithVelocityCheckAsync(
+        AchPaymentOriginationRequest request,
+        Func<AchPaymentVelocitySnapshot, AchPaymentOriginationDecision> evaluator,
+        CancellationToken cancellationToken = default)
+    {
+        SemaphoreSlim gate = _clientLocks.GetOrAdd(request.ClientId, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            AchVelocityLimitRecord? customLimit = await _velocityLimitRepository
+                .FindByClientIdAsync(request.ClientId, cancellationToken)
+                .ConfigureAwait(false);
+
+            lock (_sync)
+            {
+                AchPaymentRecord? existing = _payments.Values.SingleOrDefault(p =>
+                    string.Equals(p.CreatedBy, request.ClientId, StringComparison.Ordinal)
+                    && string.Equals(p.IdempotencyKey, request.IdempotencyKey, StringComparison.Ordinal));
+
+                if (existing is not null)
+                {
+                    return string.Equals(existing.RequestHash, request.RequestHash, StringComparison.Ordinal)
+                        ? new AchPaymentCreationResult(AchPaymentCreationOutcome.IdempotentReplay, existing)
+                        : new AchPaymentCreationResult(AchPaymentCreationOutcome.IdempotencyConflict, null);
+                }
+
+                int effectiveWindowHours = customLimit?.DuplicateWindowHours ?? request.DefaultDuplicateWindowHours;
+                AchPaymentVelocityUsage usage = ComputeUsageLocked(
+                    request.ClientId,
+                    request.AchBatchHeaderTemplateId,
+                    request.EffectiveEntryDate,
+                    request.Direction,
+                    request.DailyWindowStartUtc,
+                    request.DailyWindowEndUtc,
+                    excludePaymentId: null);
+
+                Guid? duplicateOfPaymentId = null;
+                if (effectiveWindowHours > 0)
+                {
+                    DateTimeOffset cutoffUtc = request.OccurredAtUtc.AddHours(-effectiveWindowHours);
+                    duplicateOfPaymentId = _payments.Values
+                        .Where(p => string.Equals(p.CreatedBy, request.ClientId, StringComparison.Ordinal)
+                            && p.AchBatchHeaderTemplateId == request.AchBatchHeaderTemplateId
+                            && p.AccountTokenId == request.AccountTokenId
+                            && p.Direction == request.Direction
+                            && p.EntryType == request.EntryType
+                            && p.AmountCents == request.AmountCents
+                            && p.EffectiveEntryDate == request.EffectiveEntryDate
+                            && p.CreatedAtUtc >= cutoffUtc
+                            && p.Status != AchPaymentStatus.Canceled
+                            && p.Status != AchPaymentStatus.Failed)
+                        .OrderByDescending(p => p.CreatedAtUtc)
+                        .ThenByDescending(p => p.Id)
+                        .Select(p => (Guid?)p.Id)
+                        .FirstOrDefault();
+                }
+
+                AchPaymentVelocitySnapshot snapshot = new(
+                    customLimit,
+                    usage.BatchPendingDirectionCents,
+                    usage.DailyDirectionTotalCents,
+                    usage.DailyPaymentCount,
+                    duplicateOfPaymentId);
+
+                AchPaymentOriginationDecision decision = evaluator(snapshot);
+                if (decision.Kind == AchPaymentOriginationDecisionKind.RejectVelocity)
+                {
+                    return new AchPaymentCreationResult(AchPaymentCreationOutcome.VelocityViolation, null, decision.Violations);
+                }
+
+                if (decision.Kind == AchPaymentOriginationDecisionKind.RejectDuplicate)
+                {
+                    return new AchPaymentCreationResult(AchPaymentCreationOutcome.DuplicateRejected, null, null, decision.DuplicateOfPaymentId);
+                }
+
+                NewAchPaymentCommand command = decision.Command
+                    ?? throw new InvalidOperationException("Accepted origination decision must include a payment command.");
+
+                _payments[command.Payment.Id] = command.Payment;
+                _history[command.Payment.Id] = [command.InitialHistory];
+                _outbox.Add(command.OutboxEvent);
+                return new AchPaymentCreationResult(AchPaymentCreationOutcome.Created, command.Payment);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public Task<AchPaymentVelocityUsage> GetVelocityUsageAsync(
+        string clientId,
+        Guid achBatchHeaderTemplateId,
+        DateOnly effectiveEntryDate,
+        AchPaymentDirection direction,
+        DateTimeOffset dailyWindowStartUtc,
+        DateTimeOffset dailyWindowEndUtc,
+        Guid? excludePaymentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            return Task.FromResult(ComputeUsageLocked(
+                clientId,
+                achBatchHeaderTemplateId,
+                effectiveEntryDate,
+                direction,
+                dailyWindowStartUtc,
+                dailyWindowEndUtc,
+                excludePaymentId));
+        }
+    }
+
+    private AchPaymentVelocityUsage ComputeUsageLocked(
+        string clientId,
+        Guid achBatchHeaderTemplateId,
+        DateOnly effectiveEntryDate,
+        AchPaymentDirection direction,
+        DateTimeOffset dailyWindowStartUtc,
+        DateTimeOffset dailyWindowEndUtc,
+        Guid? excludePaymentId)
+    {
+        long batchPending = _payments.Values
+            .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal)
+                && (!excludePaymentId.HasValue || p.Id != excludePaymentId.Value)
+                && p.AchBatchHeaderTemplateId == achBatchHeaderTemplateId
+                && p.EffectiveEntryDate == effectiveEntryDate
+                && p.Direction == direction
+                && p.Status == AchPaymentStatus.Pending)
+            .Sum(p => p.AmountCents);
+
+        AchPaymentRecord[] dailyRows = _payments.Values
+            .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal)
+                && (!excludePaymentId.HasValue || p.Id != excludePaymentId.Value)
+                && p.CreatedAtUtc >= dailyWindowStartUtc
+                && p.CreatedAtUtc < dailyWindowEndUtc
+                && p.Status != AchPaymentStatus.Canceled
+                && p.Status != AchPaymentStatus.Failed)
+            .ToArray();
+
+        long dailyDirectionTotal = dailyRows
+            .Where(p => p.Direction == direction)
+            .Sum(p => p.AmountCents);
+
+        return new AchPaymentVelocityUsage(batchPending, dailyDirectionTotal, dailyRows.Length);
     }
 
     public Task<PagedResult<AchPaymentSummaryRecord>> ListAsync(
@@ -153,6 +307,13 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
                 query = query.Where(p => p.EffectiveEntryDate <= filter.EffectiveEntryDateTo.Value);
             }
 
+            if (filter.FlaggedDuplicate.HasValue)
+            {
+                query = filter.FlaggedDuplicate.Value
+                    ? query.Where(p => string.Equals(p.DuplicateFlag, AchVelocityLimitConstants.DuplicateFlagValue, StringComparison.Ordinal))
+                    : query.Where(p => p.DuplicateFlag is null);
+            }
+
             if (cursor is not null)
             {
                 DateTimeOffset cursorCreatedAt = cursor.CreatedAtUtc;
@@ -189,7 +350,9 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
                     p.CreatedAtUtc,
                     p.CreatedBy,
                     p.UpdatedAtUtc,
-                    p.UpdatedBy))
+                    p.UpdatedBy,
+                    p.DuplicateFlag,
+                    p.DuplicateOfPaymentId))
                 .ToList();
 
             bool hasMore = rows.Count > pageRequest.PageSize;

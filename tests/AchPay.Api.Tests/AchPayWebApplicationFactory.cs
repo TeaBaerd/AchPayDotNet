@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Templates;
+using AchPay.Abstractions.VelocityLimits;
 using AchPay.Api.Tests.Fakes;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -76,9 +77,11 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAchFileHeaderTemplateRepository>();
             services.RemoveAll<IAchBatchHeaderTemplateRepository>();
             services.RemoveAll<IAchPaymentRepository>();
+            services.RemoveAll<IAchVelocityLimitRepository>();
             services.AddSingleton<IAccountTokenRepository, InMemoryAccountTokenRepository>();
             services.AddSingleton<IAchFileHeaderTemplateRepository, InMemoryAchFileHeaderTemplateRepository>();
             services.AddSingleton<IAchBatchHeaderTemplateRepository, InMemoryAchBatchHeaderTemplateRepository>();
+            services.AddSingleton<IAchVelocityLimitRepository, InMemoryAchVelocityLimitRepository>();
             services.AddSingleton<IAchPaymentRepository, InMemoryAchPaymentRepository>();
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

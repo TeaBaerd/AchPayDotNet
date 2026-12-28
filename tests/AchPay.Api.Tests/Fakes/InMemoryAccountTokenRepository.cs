@@ -41,6 +41,32 @@ internal sealed class InMemoryAccountTokenRepository : IAccountTokenRepository
             r.CreatedAtUtc));
     }
 
+    public Task<IReadOnlyDictionary<Guid, AccountTokenSummary>> FindSummariesByIdsAsync(
+        IReadOnlyCollection<Guid> accountTokenIds,
+        string clientId,
+        CancellationToken cancellationToken = default)
+    {
+        Dictionary<Guid, AccountTokenSummary> map = [];
+        foreach (Guid id in accountTokenIds.Distinct())
+        {
+            if (_tokens.TryGetValue(id, out StoredToken? stored)
+                && !stored.IsRemoved
+                && string.Equals(stored.Record.CreatedBy, clientId, StringComparison.Ordinal))
+            {
+                NewAccountTokenRecord r = stored.Record;
+                map[id] = new AccountTokenSummary(
+                    r.Id,
+                    r.AccountNumberLastFour,
+                    r.RoutingNumber,
+                    r.AccountType,
+                    r.AccountHolderName,
+                    r.CreatedAtUtc);
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<Guid, AccountTokenSummary>>(map);
+    }
+
     public Task<AccountTokenEncryptedRecord?> FindEncryptedAsync(
         Guid accountTokenId,
         string clientId,
