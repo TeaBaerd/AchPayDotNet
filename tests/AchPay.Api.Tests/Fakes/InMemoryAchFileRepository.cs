@@ -380,4 +380,41 @@ internal sealed class InMemoryAchFileRepository : IAchFileRepository
             }
         }
     }
+
+    internal AchBatchRecord? GetBatchForClient(Guid batchId, string clientId)
+    {
+        lock (_sync)
+        {
+            return _batches.TryGetValue(batchId, out AchBatchRecord? batch)
+                && string.Equals(batch.CreatedBy, clientId, StringComparison.Ordinal)
+                ? batch
+                : null;
+        }
+    }
+
+    internal bool TryMarkBatchSettled(Guid batchId, string clientId, DateTimeOffset updatedAtUtc, string actor)
+    {
+        lock (_sync)
+        {
+            if (!_batches.TryGetValue(batchId, out AchBatchRecord? batch)
+                || !string.Equals(batch.CreatedBy, clientId, StringComparison.Ordinal)
+                || batch.Status != AchBatchStatus.Transmitted)
+            {
+                return false;
+            }
+
+            _batches[batchId] = batch with { Status = AchBatchStatus.Settled, UpdatedAtUtc = updatedAtUtc, UpdatedBy = actor };
+            return true;
+        }
+    }
+
+    internal AchFileTraceMappingRecord? FindTraceMapping(string clientId, string traceNumber)
+    {
+        lock (_sync)
+        {
+            return _traceMappings.SingleOrDefault(m =>
+                string.Equals(m.CreatedBy, clientId, StringComparison.Ordinal)
+                && string.Equals(m.TraceNumber, traceNumber, StringComparison.Ordinal));
+        }
+    }
 }

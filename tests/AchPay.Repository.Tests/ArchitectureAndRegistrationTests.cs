@@ -4,6 +4,7 @@ using AchPay.Abstractions.Calendar;
 using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Cryptography;
 using AchPay.Abstractions.Files;
+using AchPay.Abstractions.Inbound;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
@@ -67,6 +68,7 @@ public sealed class ArchitectureAndRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileEncryptedBlobStore>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileRepository>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchTransmissionRepository>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchInboundRepository>());
     }
 
     [Fact]
@@ -91,7 +93,11 @@ public sealed class ArchitectureAndRegistrationTests
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IFederalReserveBankingCalendar>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<INachaBusinessRulesValidator>());
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAccountComplianceHoldChecker>());
+        IAccountComplianceHoldChecker holdChecker = scope.ServiceProvider.GetRequiredService<IAccountComplianceHoldChecker>();
+        Assert.NotNull(holdChecker);
+        Assert.Equal("RepositoryAccountComplianceHoldChecker", holdChecker.GetType().Name);
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<INachaInboundFileParser>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchInboundService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchVelocityLimitService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPreBatchValidationService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAchFileContentStore>());

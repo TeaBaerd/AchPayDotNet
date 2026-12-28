@@ -582,4 +582,98 @@ public sealed class InMemoryAchPaymentRepository : IAchPaymentRepository
             _outbox.AddRange(events);
         }
     }
+
+    internal IReadOnlyList<AchPaymentRecord> GetClientPaymentsByIds(string clientId, IReadOnlyCollection<Guid> paymentIds)
+    {
+        lock (_sync)
+        {
+            return _payments.Values
+                .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal) && paymentIds.Contains(p.Id))
+                .OrderBy(static p => p.CreatedAtUtc)
+                .ThenBy(static p => p.Id)
+                .ToArray();
+        }
+    }
+
+    internal IReadOnlyList<AchPaymentRecord> GetClientPaymentsByBatchId(string clientId, Guid batchId)
+    {
+        lock (_sync)
+        {
+            return _payments.Values
+                .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal) && p.AchBatchId == batchId)
+                .ToArray();
+        }
+    }
+
+    internal IReadOnlyList<AchPaymentRecord> GetClientPaymentsByFileId(string clientId, Guid fileId)
+    {
+        lock (_sync)
+        {
+            return _payments.Values
+                .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal) && p.AchGeneratedFileId == fileId)
+                .ToArray();
+        }
+    }
+
+    internal AchPaymentRecord? GetClientPaymentByTraceNumber(string clientId, string traceNumber)
+    {
+        lock (_sync)
+        {
+            return _payments.Values.SingleOrDefault(p =>
+                string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal)
+                && string.Equals(p.TraceNumber, traceNumber, StringComparison.Ordinal));
+        }
+    }
+
+    internal void TransitionPaymentInbound(
+        Guid paymentId,
+        AchPaymentStatus expectedFromStatus,
+        AchPaymentStatus toStatus,
+        string reason,
+        DateTimeOffset occurredAtUtc,
+        string actor)
+    {
+        lock (_sync)
+        {
+            AchPaymentRecord existing = _payments[paymentId];
+            if (existing.Status != expectedFromStatus)
+            {
+                throw new DomainConflictException("Payment status changed concurrently.");
+            }
+
+            int nextSeq = existing.StateSequence + 1;
+            _payments[paymentId] = existing with
+            {
+                Status = toStatus,
+                StateSequence = nextSeq,
+                UpdatedAtUtc = occurredAtUtc,
+                UpdatedBy = actor
+            };
+
+            _history[paymentId].Add(new AchPaymentStateHistoryRecord(
+                Guid.NewGuid(),
+                paymentId,
+                nextSeq,
+                expectedFromStatus,
+                toStatus,
+                reason,
+                occurredAtUtc,
+                actor));
+        }
+    }
+
+    internal (int Count, long AmountCents) GetOriginatedDebitTotals(string clientId, DateTimeOffset startUtc, DateTimeOffset endUtc)
+    {
+        lock (_sync)
+        {
+            AchPaymentRecord[] rows = _payments.Values
+                .Where(p => string.Equals(p.CreatedBy, clientId, StringComparison.Ordinal)
+                    && p.Direction == AchPaymentDirection.Debit
+                    && p.Status is AchPaymentStatus.Transmitted or AchPaymentStatus.Settled or AchPaymentStatus.Returned
+                    && p.CreatedAtUtc >= startUtc
+                    && p.CreatedAtUtc <= endUtc)
+                .ToArray();
+            return (rows.Length, rows.Sum(static p => p.AmountCents));
+        }
+    }
 }

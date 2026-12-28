@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using AchPay.Abstractions.AccountTokens;
 using AchPay.Abstractions.Files;
+using AchPay.Abstractions.Inbound;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
@@ -88,8 +89,10 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<ITraceSequenceAllocator>();
             services.RemoveAll<IDistributedLockStore>();
             services.RemoveAll<IAchTransmissionRepository>();
+            services.RemoveAll<IAchInboundRepository>();
 
-            services.AddSingleton<IAccountTokenRepository, InMemoryAccountTokenRepository>();
+            services.AddSingleton<InMemoryAccountTokenRepository>();
+            services.AddSingleton<IAccountTokenRepository>(static sp => sp.GetRequiredService<InMemoryAccountTokenRepository>());
             services.AddSingleton<InMemoryAchFileHeaderTemplateRepository>();
             services.AddSingleton<IAchFileHeaderTemplateRepository>(static sp => sp.GetRequiredService<InMemoryAchFileHeaderTemplateRepository>());
             services.AddSingleton<InMemoryAchBatchHeaderTemplateRepository>();
@@ -105,6 +108,8 @@ public sealed class AchPayWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IDistributedLockStore, InMemoryDistributedLockStore>();
             services.AddSingleton<InMemoryAchTransmissionRepository>();
             services.AddSingleton<IAchTransmissionRepository>(static sp => sp.GetRequiredService<InMemoryAchTransmissionRepository>());
+            services.AddSingleton<InMemoryAchInboundRepository>();
+            services.AddSingleton<IAchInboundRepository>(static sp => sp.GetRequiredService<InMemoryAchInboundRepository>());
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {

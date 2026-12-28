@@ -206,5 +206,36 @@ internal sealed class InMemoryAccountTokenRepository : IAccountTokenRepository
         return Task.FromResult(true);
     }
 
+    internal bool TryApplyNocCorrection(
+        Guid accountTokenId,
+        string clientId,
+        string? newAccountNumberEncrypted,
+        string? newEncryptionKeyVersion,
+        string? newAccountNumberLastFour,
+        string? newRoutingNumber,
+        AccountType? newAccountType,
+        string? newAccountHolderName)
+    {
+        if (!_tokens.TryGetValue(accountTokenId, out StoredToken? stored)
+            || stored.IsRemoved
+            || !string.Equals(stored.Record.CreatedBy, clientId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        NewAccountTokenRecord updated = stored.Record with
+        {
+            AccountNumberEncrypted = newAccountNumberEncrypted ?? stored.Record.AccountNumberEncrypted,
+            EncryptionKeyVersion = newEncryptionKeyVersion ?? stored.Record.EncryptionKeyVersion,
+            AccountNumberLastFour = newAccountNumberLastFour ?? stored.Record.AccountNumberLastFour,
+            RoutingNumber = newRoutingNumber ?? stored.Record.RoutingNumber,
+            AccountType = newAccountType ?? stored.Record.AccountType,
+            AccountHolderName = newAccountHolderName ?? stored.Record.AccountHolderName
+        };
+
+        _tokens[accountTokenId] = stored with { Record = updated };
+        return true;
+    }
+
     private sealed record StoredToken(NewAccountTokenRecord Record, bool IsRemoved);
 }
