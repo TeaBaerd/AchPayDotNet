@@ -2,6 +2,7 @@ using AchPay.Abstractions.Exceptions;
 using AchPay.Abstractions.Pagination;
 using AchPay.Abstractions.Templates;
 using AchPay.Logic.Validation;
+using Microsoft.Extensions.Options;
 
 namespace AchPay.Logic.Templates;
 
@@ -10,15 +11,18 @@ internal sealed class AchBatchHeaderTemplateService : IAchBatchHeaderTemplateSer
     private readonly IAchBatchHeaderTemplateRepository _batchHeaderRepository;
     private readonly IAchFileHeaderTemplateRepository _fileHeaderRepository;
     private readonly TimeProvider _timeProvider;
+    private readonly AchBusinessRulesOptions _businessRulesOptions;
 
     public AchBatchHeaderTemplateService(
         IAchBatchHeaderTemplateRepository batchHeaderRepository,
         IAchFileHeaderTemplateRepository fileHeaderRepository,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IOptions<AchBusinessRulesOptions>? businessRulesOptions = null)
     {
         _batchHeaderRepository = batchHeaderRepository ?? throw new ArgumentNullException(nameof(batchHeaderRepository));
         _fileHeaderRepository = fileHeaderRepository ?? throw new ArgumentNullException(nameof(fileHeaderRepository));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _businessRulesOptions = businessRulesOptions?.Value ?? new AchBusinessRulesOptions();
     }
 
     public async Task<AchBatchHeaderTemplateRecord> CreateAsync(
@@ -81,14 +85,17 @@ internal sealed class AchBatchHeaderTemplateService : IAchBatchHeaderTemplateSer
                 $"Company identification must be 1 to {NachaTemplateConstants.MaxCompanyIdentificationLength} printable US-ASCII characters."));
         }
 
+        bool isIat = string.Equals(input.StandardEntryClassCode, "IAT", StringComparison.OrdinalIgnoreCase);
         if (string.IsNullOrEmpty(input.StandardEntryClassCode)
-            || string.Equals(input.StandardEntryClassCode, "IAT", StringComparison.OrdinalIgnoreCase)
-            || !NachaTemplateConstants.SupportedStandardEntryClassCodes.Contains(input.StandardEntryClassCode))
+            || (isIat && !_businessRulesOptions.EnableIatOrigination)
+            || (!isIat && !NachaTemplateConstants.SupportedStandardEntryClassCodes.Contains(input.StandardEntryClassCode)))
         {
             violations.Add(new BusinessRuleViolation(
                 "standardEntryClassCode",
                 "UNSUPPORTED_SEC",
-                "Standard entry class code is unsupported. Use one of: PPD, CCD, WEB, TEL, CTX, ARC, BOC, POP, RCK, CIE."));
+                isIat
+                    ? "IAT origination is rejected because full IAT Record Type 5 and 710-716 generation is not enabled."
+                    : "Standard entry class code is unsupported. Use one of: PPD, CCD, WEB, TEL, CTX, ARC, BOC, POP, RCK, CIE."));
         }
 
         if (string.IsNullOrWhiteSpace(input.CompanyEntryDescription)
