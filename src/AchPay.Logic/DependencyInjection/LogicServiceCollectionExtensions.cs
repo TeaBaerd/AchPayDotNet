@@ -3,6 +3,7 @@ using AchPay.Abstractions.Calendar;
 using AchPay.Abstractions.Compliance;
 using AchPay.Abstractions.Cryptography;
 using AchPay.Abstractions.Files;
+using AchPay.Abstractions.Inbound;
 using AchPay.Abstractions.Payments;
 using AchPay.Abstractions.Persistence;
 using AchPay.Abstractions.Templates;
@@ -15,6 +16,7 @@ using AchPay.Logic.Compliance;
 using AchPay.Logic.Concurrency;
 using AchPay.Logic.Cryptography;
 using AchPay.Logic.Files;
+using AchPay.Logic.Inbound;
 using AchPay.Logic.Payments;
 using AchPay.Logic.Templates;
 using AchPay.Logic.Transmissions;
@@ -61,12 +63,15 @@ public static class LogicServiceCollectionExtensions
         services.Configure<AchBusinessRulesOptions>(configuration.GetSection(AchBusinessRulesOptions.SectionName));
         services.Configure<AchFileGenerationOptions>(configuration.GetSection(AchFileGenerationOptions.SectionName));
         services.Configure<AchTransmissionOptions>(configuration.GetSection(AchTransmissionOptions.SectionName));
+        services.Configure<AchInboundOptions>(configuration.GetSection(AchInboundOptions.SectionName));
         services.TryAddSingleton<IKeyRingProvider, EnvironmentKeyRingProvider>();
         services.TryAddSingleton<IAeadEncryptionService, AesGcmAeadEncryptionService>();
         services.TryAddSingleton<IFederalReserveBankingCalendar, FederalReserveBankingCalendar>();
         services.TryAddSingleton<INachaBusinessRulesValidator, NachaBusinessRulesValidator>();
         services.TryAddSingleton<IDistributedLockManager, DistributedLockManager>();
-        services.TryAddScoped<IAccountComplianceHoldChecker, NoOpAccountComplianceHoldChecker>();
+        services.TryAddSingleton<INachaInboundFileParser, NachaInboundFileParser>();
+        services.TryAddScoped<IAccountComplianceHoldChecker, RepositoryAccountComplianceHoldChecker>();
+        services.TryAddScoped<IAchInboundService, AchInboundService>();
         services.TryAddScoped<IAchVelocityLimitService, AchVelocityLimitService>();
         services.TryAddScoped<IAccountTokenService, AccountTokenService>();
         services.TryAddScoped<IAchFileHeaderTemplateService, AchFileHeaderTemplateService>();
@@ -144,6 +149,7 @@ public static class LogicServiceCollectionExtensions
         services.AddHostedService<AchVelocityLimitStartupValidator>();
         services.AddHostedService<AchFileGenerationStartupValidator>();
         services.AddHostedService<AchTransmissionStartupValidator>();
+        services.AddHostedService<AchInboundStartupValidator>();
 
         return services;
     }

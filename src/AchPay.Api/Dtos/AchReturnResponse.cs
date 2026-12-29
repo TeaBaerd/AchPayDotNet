@@ -1,0 +1,28 @@
+namespace AchPay.Api.Dtos;
+
+public sealed record AchReturnResponse(
+    Guid Id,
+    Guid AchInboundFileId,
+    Guid? AchPaymentId,
+    Guid? AccountTokenId,
+    Guid? AchBatchId,
+    Guid? AchGeneratedFileId,
+    string OriginalTraceNumber,
+    string ReturnTraceNumber,
+    string ReturnReasonCode,
+    string ReturnCategory,
+    string TransactionCode,
+    string PaymentDirection,
+    long AmountCents,
+    DateOnly? DateOfDeath,
+    string OriginalRdfiIdentification,
+    string? AddendaInformation,
+    string MatchStatus,
+    string Status,
+    DateTimeOffset? ResolvedAtUtc,
+    string? ResolvedBy,
+    string? ResolutionNotes,
+    DateTimeOffset CreatedAtUtc,
+    string CreatedBy,
+    DateTimeOffset UpdatedAtUtc,
+    string UpdatedBy);

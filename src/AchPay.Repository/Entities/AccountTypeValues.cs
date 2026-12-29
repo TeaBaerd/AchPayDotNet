@@ -26,4 +26,9 @@ internal static class AccountTypeValues
             _ => throw new InvalidOperationException("Persisted account type value is unsupported.")
         };
     }
+
+    public static AccountType? FromOptionalStorageValue(string? value)
+    {
+        return value is null ? null : FromStorageValue(value);
+    }
 }

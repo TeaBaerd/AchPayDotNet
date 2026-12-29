@@ -42,6 +42,16 @@ internal sealed class AchPayDbContext : DbContext
 
     public DbSet<AchTransmittedFileArchiveEntity> TransmittedFileArchives => Set<AchTransmittedFileArchiveEntity>();
 
+    public DbSet<AchInboundFileEntity> InboundFiles => Set<AchInboundFileEntity>();
+
+    public DbSet<AchReturnEntity> Returns => Set<AchReturnEntity>();
+
+    public DbSet<AchNotificationOfChangeEntity> NotificationsOfChange => Set<AchNotificationOfChangeEntity>();
+
+    public DbSet<AchSettlementEntity> Settlements => Set<AchSettlementEntity>();
+
+    public DbSet<AchComplianceHoldEntity> ComplianceHolds => Set<AchComplianceHoldEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

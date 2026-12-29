@@ -12,5 +12,8 @@ public static class AchOutboxEventTypes
     public const string AchFileTransmissionFailed = "ACH_FILE_TRANSMISSION_FAILED";
     public const string AchFileTransmissionRejected = "ACH_FILE_TRANSMISSION_REJECTED";
     public const string PaymentTransmitted = "PAYMENT_TRANSMITTED";
+    public const string PaymentSettled = "PAYMENT_SETTLED";
+    public const string PaymentReturned = "PAYMENT_RETURNED";
     public const string PaymentFailed = "PAYMENT_FAILED";
+    public const string AccountNocReceived = "ACCOUNT_NOC_RECEIVED";
 }

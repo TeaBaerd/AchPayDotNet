@@ -1,0 +1,26 @@
+namespace AchPay.Api.Dtos;
+
+public sealed record AchReturnRatesResponse(
+    string ClientId,
+    int WindowDays,
+    DateTimeOffset WindowStartUtc,
+    DateTimeOffset WindowEndUtc,
+    DateTimeOffset EvaluatedAtUtc,
+    int TotalDebitEntryCount,
+    long TotalDebitAmountCents,
+    int UnauthorizedReturnCount,
+    long UnauthorizedReturnAmountCents,
+    decimal UnauthorizedReturnRatePercent,
+    decimal UnauthorizedThresholdPercent,
+    bool UnauthorizedThresholdExceeded,
+    int AdministrativeReturnCount,
+    long AdministrativeReturnAmountCents,
+    decimal AdministrativeReturnRatePercent,
+    decimal AdministrativeThresholdPercent,
+    bool AdministrativeThresholdExceeded,
+    int OverallReturnCount,
+    long OverallReturnAmountCents,
+    decimal OverallReturnRatePercent,
+    decimal OverallThresholdPercent,
+    bool OverallThresholdExceeded,
+    bool AnyThresholdExceeded);

@@ -99,6 +99,13 @@ All secrets, keys, and database credentials must be supplied via environment var
 | `AchTransmission__Sftp__Password` / `PrivateKeyPem` / `PrivateKeyPath` / `PrivateKeyPassphrase` | `""` | SFTP authentication material (at least one method required; never commit secrets). |
 | `AchTransmission__Sftp__ExpectedHostKeySha256` | `""` | **Required** pinned SHA-256 host-key fingerprint (`SHA256:<base64>` or 64-char hex) for strict host-key verification. |
 | `AchTransmission__Sftp__RemoteUploadDirectory` / `RemoteAckDirectory` | `/inbound` / `""` | Upload directory (atomic `.tmp` upload + rename) and optional acknowledgment marker directory (`.ack`/`.rej`). |
+| `AchInbound__AdvisoryLockTimeoutSeconds` | `30` | SQL Server `sp_getapplock` timeout (`1..300`) for `achpay:inbound:{clientId}` reconciliation serialization. |
+| `AchInbound__NocComplianceBankingDays` | `6` | Federal Reserve banking days (`1..60`) added to calculate NOC compliance deadlines. |
+| `AchInbound__ReturnRateWindowDays` | `60` | Default rolling lookback window in days (`1..365`) for debit return-rate threshold evaluation. |
+| `AchInbound__UnauthorizedReturnRateThresholdPercent` | `0.5` | NACHA unauthorized debit return-rate threshold (`R05`, `R07`, `R10`, `R11`, `R29`, `R51`). |
+| `AchInbound__AdministrativeReturnRateThresholdPercent` | `3.0` | NACHA administrative debit return-rate threshold (`R02`, `R03`, `R04`). |
+| `AchInbound__OverallReturnRateThresholdPercent` | `15.0` | NACHA overall debit return-rate threshold across all matched debit returns. |
+| `AchInbound__MaxRawFileBytes` | `1048576` | Maximum allowed UTF-8 byte length for inbound NACHA file ingestion payloads. |
 
 ### Persistence & Data Conventions
 
@@ -219,6 +226,32 @@ All endpoints below require a valid OAuth2 JWT Bearer token with a non-blank `cl
 - Hosted `BackgroundService` workers handle Federal Reserve cutoff dispatch windows, due retry sweeps (exponential backoff), async acknowledgment polling, and stale-`TRANSMITTING` / stale-`IN_PROGRESS` crash recovery using lease-renewing distributed locks.
 - `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
 
+### Inbound Returns, NOCs, Settlement Reconciliation & Compliance Holds (`/api/ach-inbound`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/ach-inbound/files` | Parse and reconcile an inbound 94-character NACHA Return (`99` addenda, `R01`–`R85`), `COR` NOC (`98` addenda, `C01`–`C13`, zero-dollar), Settlement, or Mixed file (LF, CRLF, or un-delimited multiples of 94 chars). Enforces blocking padding, Mod-10^10 entry hashes, counts, and debit/credit totals. SHA-256 idempotent replay returns `200 OK` (`isReplay: true`); first ingest returns `201 Created`. Parse failures persist sanitized `FAILED` audit rows (zero PII) and return `422`. Matches via 15-digit `TraceNumber`, transitions `TRANSMITTED`/`SETTLED -> RETURNED` and `TRANSMITTED -> SETTLED` with batch settlement rollup, encrypts NOC corrected data via `IAeadEncryptionService` (`AchNocCorrectedData`), sets 6-banking-day NOC deadlines, creates compliance holds, and emits zero-PII outbox events (`PAYMENT_SETTLED`, `PAYMENT_RETURNED`, `ACCOUNT_NOC_RECEIVED`). |
+| `GET` | `/api/ach-inbound/files` | Keyset-paginated list (`status`, `fileType`, `pageSize`, `cursor`, `direction`) of ingested inbound files including sanitized `FAILED` audit rows. |
+| `GET` | `/api/ach-inbound/files/{inboundFileId}` | Retrieve inbound file metadata (`404` if missing/cross-client). |
+| `POST` | `/api/ach-inbound/settlements/confirm` | Confirm settlement for targeted `achGeneratedFileId`, `achBatchId`, `paymentIds`, and/or `traceNumbers`. Transitions `TRANSMITTED -> SETTLED`, emits `PAYMENT_SETTLED` outbox events, and rolls eligible batches up to `SETTLED` (`409` if no transmitted payments qualify, `404` if any target is missing/cross-client). |
+| `GET` | `/api/ach-inbound/settlements` | Keyset-paginated list (`achInboundFileId`, `achGeneratedFileId`, `achBatchId`, `achPaymentId`, `matchStatus`, `settlementDateFrom`, `settlementDateTo`, `pageSize`, `cursor`, `direction`). Rejects `accountTokenId` in query string (`422 ACCOUNT_TOKEN_ID_IN_QUERY_NOT_ALLOWED`). |
+| `GET` | `/api/ach-inbound/settlements/{settlementId}` | Retrieve settlement record metadata (`404` otherwise). |
+| `GET` | `/api/ach-inbound/returns` | Keyset-paginated list (`achInboundFileId`, `achPaymentId`, `returnReasonCode`, `returnCategory`, `status`, `matchStatus`, `pageSize`, `cursor`, `direction`). Rejects `accountTokenId` in query string (`422`). |
+| `GET` | `/api/ach-inbound/returns/{returnId}` | Retrieve return record metadata (`404` otherwise). |
+| `POST` | `/api/ach-inbound/returns/{returnId}/resolve` | Mark an `OPEN` return as `RESOLVED` with optional `{ "resolutionNotes": "..." }` (`409` if already resolved). |
+| `GET` | `/api/ach-inbound/nocs` | Keyset-paginated list (`achInboundFileId`, `achPaymentId`, `changeCode`, `status`, `matchStatus`, `pageSize`, `cursor`, `direction`) exposing only masked corrected fields, 6-banking-day `complianceDeadlineDate`, and `isOverdue` (never raw corrected data or ciphertext). Rejects `accountTokenId` in query string (`422`). |
+| `GET` | `/api/ach-inbound/nocs/{nocId}` | Retrieve masked NOC metadata (`404` otherwise). |
+| `POST` | `/api/ach-inbound/nocs/{nocId}/apply` | Apply a `PENDING` NOC (`{ "resolutionNotes": "..." }` optional). For `C01`–`C07`, decrypts `CorrectedDataEncrypted`, updates/re-encrypts the linked `AchAccountToken`, and automatically releases `NOC_CORRECTION_REQUIRED` hold when no other pending `C01`–`C07` NOC exists for the token (`409` if already applied/dismissed or token inactive). |
+| `POST` | `/api/ach-inbound/nocs/{nocId}/dismiss` | Dismiss a `PENDING` NOC with required `{ "reason": "..." }` (`409` if not `PENDING`). |
+| `GET` | `/api/ach-inbound/holds` | Keyset-paginated list (`holdType`, `status`, `pageSize`, `cursor`, `direction`). Rejects `accountTokenId` in query string (`422 ACCOUNT_TOKEN_ID_IN_QUERY_NOT_ALLOWED`). |
+| `GET` | `/api/ach-inbound/holds/{holdId}` | Retrieve compliance hold metadata (`404` otherwise). |
+| `POST` | `/api/ach-inbound/holds/search` | Search compliance holds by `accountTokenId` in JSON body (never URL/query string), with optional `holdType`, `status`, and pagination fields. |
+| `POST` | `/api/ach-inbound/holds/{holdId}/release` | Manually release an `ACTIVE` compliance hold with required `{ "releaseReason": "..." }` (`409` if already released). |
+| `GET` | `/api/ach-inbound/return-rates` | Compute rolling debit return rates (`?windowDays=60`, range `1..365`) against NACHA thresholds: `0.5%` unauthorized (`R05`/`R07`/`R10`/`R11`/`R29`/`R51`), `3.0%` administrative (`R02`/`R03`/`R04`), and `15.0%` overall. |
+
+- Compliance holds actively enforce origination blocking via `IAccountComplianceHoldChecker` (`UNAUTHORIZED_RETURN` and `STOP_PAYMENT` for `R08` block debits; `REINITIATION_BLOCKED` for `R02`/`R03`/`R04` and `NOC_CORRECTION_REQUIRED` for `C01`–`C07` block debits and credits).
+- `PUT`, `PATCH`, and `DELETE` return `405 Method Not Allowed` (RFC 9457 `application/problem+json`).
+
 ## Database Migrations (`Development`, `QA`, `Production`)
 
 Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/Scripts/`:
@@ -228,6 +261,7 @@ Checked-in idempotent SQL scripts live under `src/AchPay.Repository/Migrations/S
 - `0004_AddVelocityLimitsAndPaymentDuplicateFlags.sql` — `AchVelocityLimit` and `AchPayment` duplicate columns/constraints/index.
 - `0005_AddAchFilesBatchesTraceMappingsAndContentStore.sql` — `AchGeneratedFile`, `AchBatch`, `AchFileTraceMapping`, `AchGeneratedFileContent`, and `AchPayment` batch/file/trace link columns/constraints/indexes.
 - `0006_AddOdfiTransmissionArchivesAndDispatchRuns.sql` — `AchDispatchRun`, `AchFileTransmission`, and `AchTransmittedFileArchive` tables, constraints, and filtered indexes.
+- `0007_AddInboundReturnsNocsSettlementsAndHolds.sql` — `AchInboundFile`, `AchReturn`, `AchNotificationOfChange`, `AchSettlement`, and `AchComplianceHold` tables, UTC/check constraints, and filtered unique indexes.
 
 No runtime auto-DDL is permitted in `Production` (`PersistenceStartupValidator` fails fast if `ApplyMigrationsOnStartup` is enabled). Use deterministic versioned migrations and the checked-in idempotent SQL scripts under `src/AchPay.Repository/Migrations/Scripts/`:
 
